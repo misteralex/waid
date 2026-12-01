@@ -73,4 +73,4 @@ Imagine it is **November 15, 2025 at 12:00 PM** (our time step $t$):
 
 * **Memory Efficiency:** Allows `waid_05_2_ml_train.py` to load and process data one month at a time via `tf.data` pipelines. Loading the entire historical dataset directly into RAM on smaller machines could cause Out Of Memory (OOM) crashes.
 * **Training Speed:** Extracting data from an SQLite database, calculating time windows, and running trigonometric calculations is slow. By performing this operation once with `waid_05_1` and saving tensors to disk in binary format (`.pkl`), model training (`waid_05_2`) becomes lightning-fast (up to 20 times faster than reading from the database every time).
-* **Modularity:** If the Ecowitt sensors record new data for October 2026, you only need to generate the 3 files for October without touching or regenerating past months.
+* **Modularity:** If the Station sensors record new data for October 2026, you only need to generate the 3 files for October without touching or regenerating past months.

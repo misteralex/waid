@@ -1,7 +1,7 @@
 # WAID Case Study: Resolving Temporal Phase Errors and Aligning Multi-Feature Tensors in WAID (Weather AI Deterministic-nowcasting)
 
 ## 1. Executive Summary & Context
-In deterministic meteorological nowcasting systems, precise temporal alignment between local sensor telemetry and model inference is paramount. During the operational deployment of **WAID (Weather AI Deterministic-nowcasting)** using local Ecowitt station telemetry in Western Europe (i.e.`Europe/Rome`, UTC+2 during summer daylight saving), a classic **temporal phase error** manifested itself during sudden precipitation events. 
+In deterministic meteorological nowcasting systems, precise temporal alignment between local sensor telemetry and model inference is paramount. During the operational deployment of **WAID (Weather AI Deterministic-nowcasting)** using local Station station telemetry in Western Europe (i.e.`Europe/Rome`, UTC+2 during summer daylight saving), a classic **temporal phase error** manifested itself during sudden precipitation events. 
 
 While the model accurately captured the intensity and overall shape of a sudden morning storm on August 25, 2026, the forecasted peak appeared shifted by 3 hours compared to actual rain gauge recordings. This case study details the root cause analysis—uncovering a naive timestamp injection bug—and illustrates how WAID's dual-layer defense (UTC normalization + Physics-Safe Guardrails) successfully manages physical coherence.
 
@@ -10,8 +10,8 @@ While the model accurately captured the intensity and overall shape of a sudden 
 ## 2. Problem Architecture & Root Cause Analysis
 
 ### 2.1 The Symptom
-Initial comparisons between the local Ecowitt station sensor and the LSTM model's 6-hour forward-looking inference revealed an apparent timing discrepancy:
-* **Actual Sensor (Ecowitt):** Recorded a heavy rain peak of `12.6 mm` at `06:00 local time`.
+Initial comparisons between the local Station station sensor and the LSTM model's 6-hour forward-looking inference revealed an apparent timing discrepancy:
+* **Actual Sensor (Station):** Recorded a heavy rain peak of `12.6 mm` at `06:00 local time`.
 * **Model Prediction:** Anticipated the peak between `03:00` and `04:00 local time`, dropping back to zero precisely when the actual precipitation occurred.
 
 ### 2.2 Root Cause Discovery

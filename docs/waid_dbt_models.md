@@ -6,7 +6,7 @@
 
 > **Source Database:** `/home/alex/lab/waid-draft/data`
 
-- `[DB-Raw]` `ecowitt_records` *(Raw / External Source)*
+- `[DB-Raw]` `station_records` *(Raw / External Source)*
 - `[DB-Raw]` `inference_forecast` *(Raw / External Source)*
 - `[DB-Model]` `inference_quality` *(Generated/Managed by dbt)*
 - `[DB-Model]` `inference_stats` *(Generated/Managed by dbt)*
@@ -14,7 +14,9 @@
 - `[DB-Raw]` `match_records` *(Raw / External Source)*
 - `[DB-Raw]` `ml_model_registry` *(Raw / External Source)*
 - `[DB-Model]` `station_metadata` *(Generated/Managed by dbt)*
-- `[DB-Model]` `stg_ecowitt` *(Generated/Managed by dbt)*
+- `[DB-Model]` `stg_station` *(Generated/Managed by dbt)*
+- `[DB-Raw]` `era5_records` *(Raw / External Source)*
+- `[DB-Model]` `stg_era5` *(Generated/Managed by dbt)*
 
 ---
 
@@ -22,7 +24,7 @@
 
 > Dedicated specifications for raw operational tables initialized by waid_init.
 
-#### Table: `ecowitt_records`
+#### Table: `station_records`
 
 | Column | Type | NotNull | Default | PK |
 | :--- | :--- | :--- | :--- | :--- |
@@ -56,6 +58,21 @@
 | **piezo_weekly_rain_mm** | `REAL` | NO | - | NO |
 | **piezo_monthly_rain_mm** | `REAL` | NO | - | NO |
 | **piezo_yearly_rain_mm** | `REAL` | NO | - | NO |
+
+#### Table: `era5_records`
+
+| Column | Type | NotNull | Default | PK |
+| :--- | :--- | :--- | :--- | :--- |
+| **timestamp** | `TEXT` | NO | - | YES |
+| **epoch_timestamp** | `INTEGER` | NO | - | NO |
+| **temperature_2m_c** | `REAL` | NO | - | NO |
+| **dewpoint_2m_c** | `REAL` | NO | - | NO |
+| **surface_pressure_hpa** | `REAL` | NO | - | NO |
+| **msl_pressure_hpa** | `REAL` | NO | - | NO |
+| **wind_u_10m_m_s** | `REAL` | NO | - | NO |
+| **wind_v_10m_m_s** | `REAL` | NO | - | NO |
+| **solar_rad_w_m2** | `REAL` | NO | - | NO |
+| **total_precip_mm** | `REAL` | NO | - | NO |
 
 #### Table: `inference_forecast`
 
@@ -109,12 +126,12 @@
 | **wind_era5** | `REAL` | NO | - | NO |
 | **solar_era5** | `REAL` | NO | - | NO |
 | **rain_era5** | `REAL` | NO | - | NO |
-| **temp_eco** | `REAL` | NO | - | NO |
-| **pres_eco** | `REAL` | NO | - | NO |
-| **rh_eco** | `REAL` | NO | - | NO |
-| **wind_eco** | `REAL` | NO | - | NO |
-| **solar_eco** | `REAL` | NO | - | NO |
-| **rain_eco** | `REAL` | NO | - | NO |
+| **temp_stn** | `REAL` | NO | - | NO |
+| **pres_stn** | `REAL` | NO | - | NO |
+| **rh_stn** | `REAL` | NO | - | NO |
+| **wind_stn** | `REAL` | NO | - | NO |
+| **solar_stn** | `REAL` | NO | - | NO |
+| **rain_stn** | `REAL` | NO | - | NO |
 
 #### Table: `ml_model_registry`
 
@@ -123,7 +140,7 @@
 | **model_version** | `TEXT` | NO | - | YES |
 | **station_id** | `TEXT` | YES | - | NO |
 | **trained_at** | `TEXT` | YES | - | NO |
-| **last_ecowitt_timestamp** | `TEXT` | YES | - | NO |
+| **last_station_timestamp** | `TEXT` | YES | - | NO |
 | **train_samples_count** | `INTEGER` | YES | - | NO |
 | **x_scaler_path** | `TEXT` | YES | - | NO |
 | **y_scaler_path** | `TEXT` | YES | - | NO |
@@ -136,7 +153,7 @@
 
 ## dbt Transform Models Details
 
-### Model: `stg_ecowitt`
+### Model: `stg_station`
 
 **Schema:** `main`  
 **Description:** 
@@ -156,27 +173,27 @@
 ### Model: `int_matches_bias`
 
 **Schema:** `main`  
-**Description:** Calculated operational bias between Ecowitt telemetry and ERA5 baseline.
+**Description:** Calculated operational bias between a Weather Station telemetry and ERA5 baseline.
 
 | Column | Data Type | Description |
 | :--- | :--- | :--- |
 | **timestamp** | `TEXT` | Hourly ISO timestamp (UTC) |
-| **ecowitt_temp** | `UNKNOWN` |  |
+| **station_temp** | `UNKNOWN` |  |
 | **era5_temp** | `UNKNOWN` |  |
-| **bias_temp** | `UNKNOWN` | Temperature bias (Ecowitt - ERA5) in °C |
-| **ecowitt_pres** | `UNKNOWN` |  |
+| **bias_temp** | `UNKNOWN` | Temperature bias (Station - ERA5) in °C |
+| **station_pres** | `UNKNOWN` |  |
 | **era5_pres** | `UNKNOWN` |  |
-| **bias_pres** | `UNKNOWN` | Pressure bias (Ecowitt - ERA5) in hPa |
-| **ecowitt_rh** | `UNKNOWN` |  |
+| **bias_pres** | `UNKNOWN` | Pressure bias (Station - ERA5) in hPa |
+| **station_rh** | `UNKNOWN` |  |
 | **era5_rh** | `UNKNOWN` |  |
 | **bias_rh** | `UNKNOWN` |  |
-| **ecowitt_wind** | `UNKNOWN` |  |
+| **station_wind** | `UNKNOWN` |  |
 | **era5_wind** | `UNKNOWN` |  |
 | **bias_wind** | `UNKNOWN` |  |
-| **ecowitt_solar** | `UNKNOWN` |  |
+| **station_solar** | `UNKNOWN` |  |
 | **era5_solar** | `UNKNOWN` |  |
 | **bias_solar** | `UNKNOWN` |  |
-| **ecowitt_rain** | `UNKNOWN` |  |
+| **station_rain** | `UNKNOWN` |  |
 | **era5_rain** | `UNKNOWN` |  |
 | **bias_rain** | `UNKNOWN` |  |
 | **bias_overflow_flag** | `UNKNOWN` |  |
@@ -283,7 +300,7 @@
 
 ### Database File: `/home/alex/lab/waid-draft/data`
 
-#### Table: `ecowitt_records`
+#### Table: `station_records`
 
 | Column | Type | NotNull | Default | PK |
 | :--- | :--- | :--- | :--- | :--- |
@@ -427,22 +444,22 @@
 | Column | Type | NotNull | Default | PK |
 | :--- | :--- | :--- | :--- | :--- |
 | **timestamp** | `TEXT` | NO | - | NO |
-| **ecowitt_temp** | `ANY` | NO | - | NO |
+| **station_temp** | `ANY` | NO | - | NO |
 | **era5_temp** | `ANY` | NO | - | NO |
 | **bias_temp** | `ANY` | NO | - | NO |
-| **ecowitt_pres** | `ANY` | NO | - | NO |
+| **station_pres** | `ANY` | NO | - | NO |
 | **era5_pres** | `ANY` | NO | - | NO |
 | **bias_pres** | `ANY` | NO | - | NO |
-| **ecowitt_rh** | `ANY` | NO | - | NO |
+| **station_rh** | `ANY` | NO | - | NO |
 | **era5_rh** | `ANY` | NO | - | NO |
 | **bias_rh** | `ANY` | NO | - | NO |
-| **ecowitt_wind** | `ANY` | NO | - | NO |
+| **station_wind** | `ANY` | NO | - | NO |
 | **era5_wind** | `ANY` | NO | - | NO |
 | **bias_wind** | `ANY` | NO | - | NO |
-| **ecowitt_solar** | `ANY` | NO | - | NO |
+| **station_solar** | `ANY` | NO | - | NO |
 | **era5_solar** | `ANY` | NO | - | NO |
 | **bias_solar** | `ANY` | NO | - | NO |
-| **ecowitt_rain** | `ANY` | NO | - | NO |
+| **station_rain** | `ANY` | NO | - | NO |
 | **era5_rain** | `ANY` | NO | - | NO |
 | **bias_rain** | `ANY` | NO | - | NO |
 | **bias_overflow_flag** | `ANY` | NO | - | NO |
@@ -458,12 +475,12 @@
 | **wind_era5** | `REAL` | NO | - | NO |
 | **solar_era5** | `REAL` | NO | - | NO |
 | **rain_era5** | `REAL` | NO | - | NO |
-| **temp_eco** | `REAL` | NO | - | NO |
-| **pres_eco** | `REAL` | NO | - | NO |
-| **rh_eco** | `REAL` | NO | - | NO |
-| **wind_eco** | `REAL` | NO | - | NO |
-| **solar_eco** | `REAL` | NO | - | NO |
-| **rain_eco** | `REAL` | NO | - | NO |
+| **temp_stn** | `REAL` | NO | - | NO |
+| **pres_stn** | `REAL` | NO | - | NO |
+| **rh_stn** | `REAL` | NO | - | NO |
+| **wind_stn** | `REAL` | NO | - | NO |
+| **solar_stn** | `REAL` | NO | - | NO |
+| **rain_stn** | `REAL` | NO | - | NO |
 
 #### Table: `ml_model_registry`
 
@@ -472,7 +489,7 @@
 | **model_version** | `TEXT` | NO | - | YES |
 | **station_id** | `TEXT` | YES | - | NO |
 | **trained_at** | `TEXT` | YES | - | NO |
-| **last_ecowitt_timestamp** | `TEXT` | YES | - | NO |
+| **last_station_timestamp** | `TEXT` | YES | - | NO |
 | **train_samples_count** | `INTEGER` | YES | - | NO |
 | **x_scaler_path** | `TEXT` | YES | - | NO |
 | **y_scaler_path** | `TEXT` | YES | - | NO |
@@ -495,7 +512,7 @@
 | **updated_at** | `ANY` | NO | - | NO |
 | **sensor_specs** | `TEXT` | NO | - | NO |
 
-#### Table: `stg_ecowitt`
+#### Table: `stg_station`
 
 | Column | Type | NotNull | Default | PK |
 | :--- | :--- | :--- | :--- | :--- |
@@ -506,6 +523,22 @@
 | **wind_speed** | `REAL` | NO | - | NO |
 | **solar_radiation** | `REAL` | NO | - | NO |
 | **hourly_rain** | `REAL` | NO | - | NO |
+
+### Model: `stg_era5`
+
+**Schema:** `main`  
+**Description:** Staged and type-cast weather model derived from raw ERA5 records.
+
+| Column | Data Type | Description |
+| :--- | :--- | :--- |
+| **timestamp** | `TEXT` | Hourly ISO timestamp (UTC) |
+| **temperature** | `REAL` | 2m air temperature in °C |
+| **dewpoint_c** | `REAL` | 2m dewpoint temperature in °C |
+| **pressure_hpa** | `REAL` | Surface pressure in hPa |
+| **wind_u_10m** | `REAL` | 10m eastward wind component in m/s |
+| **wind_v_10m** | `REAL` | 10m northward wind component in m/s |
+| **solar_radiation** | `REAL` | Surface solar radiation in W/m² |
+| **hourly_rain** | `REAL` | Hourly precipitation in mm |
 
 ---
 

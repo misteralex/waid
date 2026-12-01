@@ -1,144 +1,52 @@
 # 🌤️ WAID — Weather AI Direct Nowcasting
 
-# WAID (Weather AI Direct) - Technical Overview & Feature Summary
-
-## 1. Executive Overview
-
 **WAID (Weather AI Direct)** is an open-source framework for microclimate predictive intelligence. It ingests local weather station telemetry, embeds deterministic solar physics equations, trains site-specific models, and performs short-term hyperlocal nowcasting. All execution—from ingestion to diagnosis—runs edge-native on low-power hardware, delivering immediate operational value without cloud dependencies.
 
 ---
 
-## 2. Core Project Pipeline
-
-$$
-\begin{aligned}
-\text{Local Telemetry} + \text{Solar Physics} &\longrightarrow \text{Local Model} \\
-&\longrightarrow \text{Nowcasting} \\
-&\longrightarrow \text{Diagnosis, Advisory} \\
-&\longrightarrow \text{ERA5 Comparison}
-\end{aligned}
-$$
-
-1. **Local Telemetry + Solar Physics**: Edge ingestion of real-time environmental sensors combined with deterministic astronomical solar radiation models.
-2. **Local Model**: On-device training and execution of light-footprint architectures tailored to local station dynamics.
-3. **Nowcasting**: Hyperlocal, short-term forecasting (e.g., 6-hour horizon) for temperature, humidity, and microclimate variables.
-4. **Diagnosis & Advisory**: Real-time evaluation of thermal risks, microclimate metrics (VPD, enthalpy, dew point), and operational recommendations.
-5. **ERA5 Comparison**: Retrospective alignment against Copernicus ERA5 reanalysis for post-hoc validation, calibration, and bias profiling.
-
----
-
-## 3. Key Strengths & Architectural Highlights
-
-- **End-to-End Pipeline**: Not just a visual dashboard, but a complete data engineering lifecycle covering extraction, transformation, model training, inference, validation, and automated deployment.
-- **Edge-Native Architecture**: Fully functional offline. Model training and inference run locally on low-cost single-board computers (e.g., Raspberry Pi) to guarantee zero cloud dependency and low latency.
-- **Site-Specific Calibration**: Requires as little as two weeks of local telemetry to learn the unique microclimate footprint and thermal inertia of a specific station.
-- **Retrospective Context via ERA5**: ERA5 reanalysis data is used strictly as a macro-climatic context and historical benchmark for calibration and bias assessment, rather than a driver for real-time future predictions.
-- **Actionable Operational Value**: Generates automated diagnostic reports, real-time alerts, and advisory outputs, with designed readiness for constrained hardware control of external thermal devices.
-
----
-
-## 4. Technical Innovation & Edge Value
-
-- **Physics-Informed ML Integration**: Combines empirical data-driven machine learning (LSTM time-series models) with deterministic physical laws (solar position and irradiance formulas) to eliminate non-physical predictions.
-- **System Efficiency**: Low memory and computational overhead, optimized for edge devices and MicroSD durability (e.g., utilizing RAM-based staging and controlled write cycles).
-- **Robustness & Autonomy**: Operating capability in offline or bandwidth-constrained environments, supported by local database buffering (SQLite/PostgreSQL) and lightweight orchestration.
-
----
-
-## 5. Target Audience & Applications
-
-- **Data Engineers & MLOps Developers**: Seeking production-ready reference implementations of end-to-end edge data pipelines and physics-ML workflows.
-- **Precision Agriculture & Micro-Farming**: For frost prediction, heat stress monitoring, and optimized irrigation based on microclimate vapor pressure deficit (VPD).
-- **Smart Cities & Infrastructure Managers**: Monitoring localized thermal risk, HVAC optimization, and urban heat island microclimates.
-- **Advanced Meteorology Enthusiasts & Researchers**: For validating local station drift and comparing low-cost telemetry against high-resolution ERA5 reanalysis datasets.
-
----
-
-## 6. Open Source Artifacts & Live Resources
-
-- **GitHub Repository**: [`misteralex/waid`](https://github.com/misteralex/waid) — Complete open-source codebase, data transformations, and model workflows.
-- **Live Analytics Dashboard**: [waid-analytics.streamlit.app](https://waid-analytics.streamlit.app/) — Interactive public application showcasing historical benchmarking, real-time station metrics, and diagnostic outputs.
-
----
-
-## 🌐 Live Operational Dashboard
-
-The live demonstration and operational dashboard of the WAID framework is hosted on Streamlit Cloud:
-
-[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://waid-analytics.streamlit.app/)
-
-> **Live Web App**: <https://waid-analytics.streamlit.app/>
-
----
-
-## Deployment Overview
-
-  * **OPERATIONAL NOWCASTING**
-    - Live prediction interface
-    - Comparison with Ecowitt observations and ERA5 reanalysis
-  * **DEPLOYMENT**
-    - Isolated operational database
-    - Synchronization via ETL export pipeline
-    - ARM-based board for edge deployment
-  * **CONTINUOUS INTEGRATION & DEPLOYMENT**
-    - Automated build and deployment
-    - Triggered automatically on every Git push
-
-## 🏛️ Architecture & Workflow
-
-WAID implements a modular 6-stage data processing pipeline built for reliable edge-to-cloud execution:
-
-### Data Pipeline Stages
-
-#### Stage 01 — Ingestion & Profiling
-Ingests and profiles Ecowitt and ERA5 data, validating schemas, freshness, integrity, and metadata before downstream processing.
-
-→ Ecowitt + ERA5 → schema validation → freshness → metadata catalog
-
-#### Stage 02 — Synchronization & Staging
-Synchronizes heterogeneous weather datasets onto a consistent temporal framework through resampling, UTC alignment, and controlled interpolation, producing reliable staged time series.
-
-→ resampling → UTC alignment → bounded interpolation → staged time series
-
-#### Stage 03 — Matching & Bias Analysis
-Matches forecasts against observations, quantifies prediction error and bias, and tracks baseline drift to establish a reliable performance reference.
-
-→ forecast/observation matching → MAE/RMSE/Bias → baseline drift
-
-#### Stage 04 — Station Specs & Setup
-Defines station-specific sensor characteristics, standardizes variable mappings and units, and establishes the metadata required for reliable downstream processing.
+## 1. Core Pipeline
 
 ```
-→ sensor/station configuration → variable mapping → units → station metadata
+Local Telemetry + Solar Physics → Local Model → Nowcasting → Diagnosis & Advisory → ERA5 Comparison
 ```
-#### Stage 05 — Machine Learning Tensors & Training
-Builds time-aware machine learning tensors from engineered meteorological features and trains the LSTM forecasting model.
 
-→ feature engineering → physical deltas → sin/cos temporal encoding → LSTM training
-
-#### Stage 06 — Inference & Quality Assessment
-Executes model inference, validates predictions against operational constraints and ground truth, assesses forecast quality, and reconciles outputs with incoming telemetry.
-
-→ model inference → prediction validation → quality assessment → telemetry reconciliation
-
-#### Stage 07 — Operational Forecast
-Generate a 6-hour LSTM nowcasting enhanced by a physics-informed solar-radiation feature computed deterministically from timestamp and station coordinates, operational forecast, persist it as an auditable forecast state, and continuously reconcile previous predictions against newly observed telemetry.
-
-→ Telemetry + Model Artifacts → Inference → Guardrails → Quantization → 6h Forecast → Reconciliation → Forecast Persistence → deployment database
-
-#### Stage 08 — Data Product & Visualization
-Transforms operational forecast outputs into a lightweight, deployable data product for reporting, visualization, and external consumption.
-
-→ export → dbt transformations → deployment database → CLI reporting / Streamlit
-
-**Key point:**
-The theoretical solar-radiation signal is generated at inference time from astronomical geometry rather than observed future telemetry, providing the model with a deterministic representation of the day/night cycle over the forecast horizon.
+1. **Local Telemetry + Solar Physics** — edge ingestion of real-time sensor data combined with deterministic astronomical solar radiation models.
+2. **Local Model** — on-device training and execution of light-footprint LSTM architectures tailored to local station dynamics.
+3. **Nowcasting** — hyperlocal short-term forecasting (6-hour horizon) for temperature, humidity, and microclimate variables.
+4. **Diagnosis & Advisory** — real-time evaluation of thermal risks, microclimate metrics (VPD, enthalpy, dew point), and operational recommendations.
+5. **ERA5 Comparison** — retrospective alignment against Copernicus ERA5 reanalysis for post-hoc validation, calibration, and bias profiling. ERA5 is used strictly as a macro-climatic benchmark, never as a driver for real-time predictions.
 
 ---
 
-## Deployment & Data Routing Architecture
+## 2. Key Strengths
 
-The WAID platform supports flexible deployment options across different environments and storage backends, seamlessly routing between local offline databases and cloud-hosted data warehouses.
+- **End-to-End Pipeline** — a complete data engineering lifecycle: extraction, transformation, model training, inference, validation, and automated deployment.
+- **Edge-Native Architecture** — fully functional offline; training and inference run locally on low-cost single-board computers (e.g., Raspberry Pi), with zero cloud dependency and low latency.
+- **Site-Specific Calibration** — as little as two weeks of local telemetry suffices to learn a station's microclimate footprint and thermal inertia.
+- **Physics-Informed ML** — empirical ML (LSTM) combined with deterministic solar position and irradiance formulas to eliminate non-physical predictions.
+- **System Efficiency & Robustness** — low memory/computational overhead, optimized for MicroSD durability (RAM-based staging, controlled write cycles), SQLite buffering during connectivity drops, and lightweight orchestration.
+- **Actionable Operational Value** — automated diagnostic reports, real-time alerts, advisory outputs, and readiness for edge control of external thermal devices.
+
+---
+
+## 3. Target Audience & Applications
+
+- **Data Engineers & MLOps Developers** — production-ready reference implementation of end-to-end edge data pipelines and physics-ML workflows.
+- **Precision Agriculture & Micro-Farming** — frost prediction, heat stress monitoring, VPD-based irrigation optimization.
+- **Smart Cities & Infrastructure Managers** — localized thermal risk, HVAC optimization, urban heat island microclimates.
+- **Meteorology Enthusiasts & Researchers** — validating local station drift and comparing low-cost telemetry against ERA5 reanalysis.
+
+---
+
+## 4. Resources & Deployment Overview
+
+- **GitHub Repository**: [`misteralex/waid`](https://github.com/misteralex/waid) — complete open-source codebase, data transformations, and model workflows.
+- **Live Analytics Dashboard**: [waid-analytics.streamlit.app](https://waid-analytics.streamlit.app/) — interactive public application showcasing historical benchmarking, real-time station metrics, and diagnostic outputs.
+
+Highlights:
+* **Operational nowcasting** — live prediction interface, comparison with station observations and ERA5 reanalysis.
+* **Deployment** — isolated operational database, synchronization via ETL export pipeline, ARM-based edge board.
+* **CI/CD** — automated build and deployment, triggered on every Git push.
 
 ### Supported Deployment Scenarios
 
@@ -146,80 +54,115 @@ The WAID platform supports flexible deployment options across different environm
 | :--- | :--- | :--- | :--- | :--- |
 | **1. Local Bare-Metal / Dev** | Host PC | Local SQLite (`waid_deploy.db`) | `WAID_DEPLOY_MODE=local` | Rapid testing, offline analysis, script debugging. |
 | **2. Containerized PC (Docker)** | Host PC (x86_64) | Remote PostgreSQL (Supabase) | `WAID_DEPLOY_MODE=cloud`<br>`WAID_DB_SCHEMA_TARGET=draft/prod` | Local containerized production environment & simulation. |
-| **3. Edge Deployment (ARM-based board)** | ARM64 Board | Hybrid (SQLite / Supabase) | `WAID_PLATFORM=board`<br>`WAID_DEPLOY_MODE=cloud` | Low-power edge node for sensor data gathering and sync. |
+| **3. Edge Deployment (ARM)** | ARM64 Board | Hybrid (SQLite / Supabase) | `WAID_DEPLOY_MODE=cloud` | Low-power edge node for sensor data gathering and sync. |
 
 ---
 
-### Prefect Orchestration
+## 5. Architecture & Orchestration
 
-The WAID platform uses Prefect to provide a production-grade orchestration layer for scheduling, executing, and monitoring the weather data and machine learning pipeline.
-
-The Prefect architecture is split into two complementary components:
-
-waid_prefect_manager.py — Acts as the Prefect runtime and infrastructure manager. It bootstraps and monitors the Prefect server, ensures the required work pool is available, dynamically generates and registers deployments, triggers initial flow runs, and starts the workers responsible for executing queued flows.
-
-waid_orchestrate.py — Acts as the pipeline workflow orchestrator. It defines and coordinates the individual Prefect tasks and sub-flows, invokes the underlying WAID processing scripts, manages execution parameters and backfill operations, and provides centralized logging and error handling.
-
-The two components work together to provide a complete execution lifecycle:
-
-```text
-Prefect Server
-    |
-    v
-waid_prefect_manager.py
-    |
-    +-- Work Pool
-    +-- Deployments
-    +-- Worker
-          |
-          v
-    waid_orchestrate.py
-      |
-      +-- Data Ingestion
-      +-- dbt Transformations
-      +-- Data Matching & Bias
-      +-- ML Training / Inference
-      +-- Visualization & Deployment
+WAID processes local station telemetry alongside Open-Meteo and Copernicus ERA5 data through a sequential pipeline (`01_*` ingestion/profiling, `02_*`–`03_*` dbt alignment and physical guardrails, `04_*`–`05_*` feature tensors and ML, `06_*` inference/quality, `07_*`–`08_*` export and Streamlit views), orchestrated by a lightweight native layer that avoids external workflow-server overhead on both host and resource-constrained ARM edge nodes.
 
 ```
+waid_scheduler.py (Operational Loop)
+        |
+        v
+  waid_orchestrate.py
+    +-- Data Ingestion
+    +-- dbt Transformations
+    +-- Data Matching & Bias
+    +-- ML Training / Inference
+    +-- Export & Visualization
+```
 
-This architecture provides scheduled execution, workflow monitoring, retry/error handling, and modular pipeline orchestration while keeping infrastructure management separate from the actual WAID processing logic.
+### `waid_orchestrate.py` — Pipeline Execution Engine
 
-For resource-constrained Edge/ARM deployments, WAID also provides a lightweight orchestration alternative based on waid_scheduler_lab.py and waid_orchestrate_lab.py, avoiding the additional memory overhead introduced by the Prefect stack.
+Coordinates end-to-end execution of pipeline stages as Python or dbt subprocesses, handling execution regimes, stage filtering, maintenance modes, and timeouts.
 
-#### Edge Orchestration
+* **Execution regimes:** `INCREMENTAL`, `BACKFILL`, `RETROACTIVE` (also inferred from `WAID_RETRO_NOW`), and `GAP` (currently unimplemented, exits cleanly in `IDLE` status).
+* **Stage assembly:** sequentially chains ingestion (`01_1` mock or Station (e.g. Ecowitt), `01_2`–`01_3` profiling), sync/dbt/matching/bias (`02_*`–`03_*`), setup/specs (`04_*`), ML (`05_1`–`05_3`), inference/quality (`06_1`–`06_4`), database export (`07_1`), and visualization/documentation (`08_1`–`08_2`).
+* **Dynamic ML bypass & filtering:** in `INCREMENTAL` and `RETROACTIVE` regimes, evaluates `should_skip_ml_inference()` against `forecast_horizon_hours` (unless standalone or `setup_mode == 3`), then applies `--skip`, `--skip-ingestion`, `--start-from`, and debug-stage filters.
+* **Setup modes (`WAID_SETUP_MODE`):** mode `1` soft-reset (backs up databases and ML/tensor artifacts, preserves raw data and sibling profiles); mode `2` hard profile reset (`.zip` archive in `backups/`); mode `3` forces ML stages `05_X` and stops before inference, export, and visualization.
+* **Timeout & status tracking:** `PipelineRunner` enforces a per-stage timeout (`WAID_PIPELINE_TIMEOUT_MIN`), terminates the whole process tree via `psutil` on expiration, and emits canonical final statuses (`SUCCEEDED`, `FAILED`, `TIMED_OUT`, `IDLE`).
 
-Long-running operational daemon and retroactive simulation driver for the WAID pipeline. It coordinates scheduled execution loops and multi-period historical simulations by managing environment contexts and invoking waid_orchestrate_lab.py. It manages:
+### `waid_scheduler.py` — Continuous Operational Scheduler
 
-- Initial environment validation through check_initial_setup_needed, verifying the presence of the waid_db_file SQLite database.
-- Automated historical backfill during first-time initialization when no existing database environment is detected.
-- Pipeline subprocess execution through run_pipeline, launching waid_orchestrate_lab.py in the appropriate backfill or incremental execution mode.
-- Historical time simulation through the WAID_RETRO_NOW environment variable, allowing retrospective and step-by-step simulations without modifying the host operating system clock.
-- Retroactive simulation mode through --retroactive, iterating through historical timestamp intervals defined by --retro-begin and --retro-end.
-- Incremental simulation execution at each historical step using --skip-ingestion-deploy.
-- Final publication after retroactive simulation through waid_08_1_viz_streamlit_app.
-- Continuous operational execution through a recurring loop based on env.scheduled_interval_hours, running incremental updates and ML forecasts and sleeping between scheduled executions.
-- The module provides the lightweight execution and scheduling layer for the WAID platform, coordinating the complete pipeline from data ingestion through machine learning, forecast evaluation, visualization, and documentation.
+Long-lived operational service driving periodic incremental executions, dashboard keep-alive checks, and virtual station lifecycle management. Specifically designed for edge deployments on ARM boards.
 
-Unlike the Prefect-based orchestration stack, this lightweight scheduler is specifically designed for Edge deployments on ARM devices and other resource-constrained hardware. Prefect provides advanced workflow orchestration and monitoring capabilities but introduces additional memory and runtime overhead that may be unsuitable for low-resource environments. The Edge architecture therefore relies on direct subprocess execution and a lightweight scheduling loop through waid_scheduler_lab.py and waid_orchestrate_lab.py, providing a significantly more resource-efficient way to run the complete WAID pipeline.
+* **Startup gap checks:** validates `check_inference_prerequisites()` for the current month (`YYYY-MM`); when prerequisites are met, runs `check_inference_gaps()` and `check_measure_gaps()` against `match_records`.
+* **Streamlit keep-alive:** sends HTTP GET requests and opens/closes a WebSocket session on `/~/+/_stcore/stream` each cycle to prevent the hosted dashboard from sleeping.
+* **Virtual station lifecycle (`env.vstation_enabled`):** starts `waid_01_1_ingest_mock_server.py start` before each run, waits for `server.pid` and TCP port readiness (`_wait_for_vstation_ready()`), and always stops the server in a `finally` block.
+* **Incremental loop:** invokes `run_pipeline(env, "incremental")` with `--period` (from `WAID_RETRO_NOW` when active, otherwise the current month) and sleeps for `env.scheduled_interval_hours` between cycles.
 
-For more information about the ARM-compatible Docker deployment, see the ARM Docker Deployment section.
+### `waid_startup.py` — Lifecycle Entry Point
+
+Unified entry point for background execution and process lifecycle management. Resolves the target runtime (`scheduler` by default, or `orchestrate`), forwards CLI arguments, manages `config/pipeline.pid` consistency checks and cleanup, writes logs to `waid_pipeline_YYYYMMDD.log` and `stdout`, and isolates pipeline process control from Streamlit UI processes.
+
+```bash
+cd $WAID_SOURCE
+./waid_startup.py   # default background startup (scheduler)
+```
 
 ---
 
-### Execution Guides
+## 6. Pipeline Components & Execution Reference
 
-#### 1. Local Development (SQLite Target)
+### Stage 01: Ingestion & Profiling
+
+* **`waid_01_1_ingest_ecowitt.py`** — downloads monthly CSV files directly from the hardware gateway via HTTP (`wget`/`urllib`), storing raw files as `{YYYYMM}.csv` or `{YYYYMM}.full` under `station_data_dir` managed by `WaidBoot`.
+* **`waid_01_2_ingest_era5.py`** — connects to Copernicus CDS APIs to download, extract, and consolidate ERA5 single-level reanalysis data into multidimensional NetCDF files (`.nc`, `.full`) with standardized UTC timestamps.
+* **`waid_02_2_profile_era5.py`** — inspects structural integrity, dimensions, variables, units, and missing values (`NaN`) in ERA5 NetCDF files, validating latitude/longitude against local weather stations.
+
+### Stage 02: Synchronization & Staging
+
+* **`waid_02_2_sync_station.py`** — parses Station telemetry CSVs, normalizes timestamps to UTC, and performs safe `INSERT OR IGNORE` batch updates into SQLite via a temporary `staging_station` table using an epoch timestamp.
+* **dbt staging models (`stg_station`)** — cleans and types raw Station fields (temperature, humidity, pressure, wind, solar radiation, rain) with data quality checks (`--store-failures`).
+
+### Stage 03: Matching & Bias Analysis
+
+* **`waid_03_1_match_datasets.py`** — performs temporal/spatial matching between cleaned hourly Station records and ERA5 reanalysis via a left join, saving outputs to `match_records` with CSV checkpoints.
+* **dbt intermediate models (`stg_matches`, `int_matches_bias`)** — standardize datasets, compute operational sensor-vs-ERA5 drift features, and track threshold boundaries dynamically via environment variables.
+
+### Stage 04: Station Specs & Setup
+
+* **`waid_04_2_setup_specs.py`** — analyzes the last 14 days of raw Station data to estimate sensor resolution and deadband specifications, stored as JSON configurations in the `station_metadata` table.
+
+### Stage 05: Machine Learning Tensors & Training
+
+* **`waid_05_1_ml_tensors.py`** — extracts hourly telemetry, enriches inputs with cyclic time embeddings (hour/day), and serializes sliding-window 3D tensors (`X` samples × lookback × 10 features, `Y` samples × forecast × 6 features) into `.pkl` files via `joblib`.
+* **`waid_05_2_ml_train.py`** — loads 3D tensors through a memory-efficient `tf.data` pipeline, adds theoretical solar radiation features, trains the LSTM network, and updates the SQLite Feature Store Model Registry.
+
+### Stage 06: Inference & Quality Assessment
+
+* **`waid_06_1_inference_forecast.py`** — manages the 6-hour forecasting pipeline, enforcing physics-safe guardrails and hardware quantization, and logging multi-step forecasts, actuals, historical biases, and drifts.
+* **dbt mart models (`inference_stats`, `inference_prediction`, `inference_quality`, `inference_forecast`)** — aggregate metrics, maintain incremental model outputs, and evaluate prediction errors against ground truth and ERA5 baselines.
+* **`waid_06_4_inference_quality.py`** — verifies database schemas, table row counts, and consistency benchmarks for inference and quality tables.
+
+> **Key point:** the theoretical solar-radiation signal is generated at inference time from astronomical geometry rather than observed future telemetry, giving the model a deterministic representation of the day/night cycle over the forecast horizon.
+
+### Stage 07 & 08: Deployment & Visualization
+
+* **`waid_07_1_export_deploy_db.py`** — ETL pipeline that extracts operational forecasts and quality metrics from the internal lab database, consolidates them via a left join, and exports them into an isolated SQLite database (`WAID_DEPLOY_FILE`) for public dissemination.
+* **`waid_08_1_viz_streamlit_app.py`** — Streamlit analytics dashboard monitoring operational weather performance, including 3-way comparisons between model predictions, local sensor data, and ERA5 ground truth.
+* **`waid_08_2_doc_dbt_deploy.py`** — generates and deploys an automated Markdown data dictionary from current dbt data models.
+
+---
+
+## 7. Execution Guides
+
+### 1. Local Development (SQLite Target)
+
 Runs directly on the host using the pre-packaged SQLite deployment file:
 
 ```bash
 streamlit run src/waid_08_1_viz_streamlit_app.py
 ```
 
-#### 2. PC Docker Production (Supabase Cloud Target)
+### 2. PC Docker Production (Supabase Cloud Target)
+
 Runs inside an x86_64 container connected to the live Supabase PostgreSQL instance.
 
-##### Environment Setup (`config/waid.env`):
+Environment setup (`config/waid.env`):
+
 ```bash
 WAID_DEPLOY_MODE=cloud
 WAID_DB_SCHEMA_TARGET=prod
@@ -230,7 +173,8 @@ WAID_DB_PORT=6543
 WAID_DB_NAME=postgres
 ```
 
-##### Docker Launch Command:
+Docker launch:
+
 ```bash
 docker run -d \
   --name waid-analytics-app \
@@ -239,131 +183,55 @@ docker run -d \
   waid-streamlit-app:latest
 ```
 
-##### Dynamic CLI Override Example:
+Dynamic CLI override:
+
 ```bash
 WAID_DEPLOY_MODE=cloud WAID_DB_SCHEMA_TARGET=draft streamlit run src/waid_08_1_viz_streamlit_app.py
 ```
 
-#### 3. Edge Deployment Strategy (ARM Edge Boards)
-When executing in edge environments (`WAID_PLATFORM=board`), resource constraints and potential network interruptions are handled gracefully:
-* Storage Resilience: Local SQLite buffers incoming data if cloud connectivity drops, avoiding operational data loss.
-* Architecture-Agnostic Build: Fully compatible with ARM64 container targets via multi-arch Docker builds (`docker buildx`).
-* Multi-Schema Target Pointers: Directly syncs verified analytical records into **draft**, **prod**, or **retro** schemas in Supabase upon connection re-establishment.
+### 3. Edge Deployment (ARM Edge Boards)
 
+Resource constraints and network interruptions are handled gracefully:
 
----
-
-## ⚙️ Configuration & Environment Variables
-
-The framework relies heavily on predefined environment variables to manage root paths, execution modes, and mock timelines across local development and production environments.
-
-* **`WAID_SOURCE`**: Must be predefined in your terminal session, pointing directly to your project root directory (e.g., `/home/alex/waid`).
-* **`WAID_SETUP_MODE`**: Controls the pipeline's setup and initialization behavior:
-  * `0`: Normal execution (standard incremental regime).
-  * `1`: Database reset.
-  * `2`: Complete reset (reset all).
-  * `3`: Force ML model training.
-* **`WAID_RETRO_NOW`**: Overrides the current system timestamp during simulations or backfilling to evaluate historic periods deterministically.
+* **Storage resilience** — local SQLite buffers incoming data if cloud connectivity drops, avoiding operational data loss.
+* **Architecture-agnostic build** — fully compatible with ARM64 container targets via multi-arch Docker builds (`docker buildx`).
+* **Multi-schema target pointers** — syncs verified analytical records into `draft`, `prod`, or `retro` schemas in Supabase upon reconnection.
 
 ---
 
-## Scheduling & Orchestration Guide
+## 8. Configuration & Environment Variables
 
-### 1. Continuous Operational Scheduling (`waid_scheduler_lab.py`)
-The scheduler operates as a long-running operational service or manages retroactive simulations step-by-step. 
-
-* **Standard Continuous Execution**:
-```bash
-  export WAID_SOURCE=/home/alex/waid
-  export WAID_SETUP_MODE=0
-  python src/waid_scheduler_lab.py
-```
-
-On first boot, it verifies whether the SQLite database exists via `check_initial_setup_needed()`. If missing, it automatically triggers an initial historical `backfill` phase before entering the continuous operational loop at predefined intervals.
-
-* **Retroactive Simulation Mode (`--retroactive`)**:
-To simulate historical performance step-by-step across specific timelines, provide the required start and end timestamps using either `--retro-begin`/`--retro-end` or `--begin-period`/`--end-period`:
-```bash
-export WAID_SOURCE=/home/alex/waid
-export WAID_TIER_NAME=dev
-python src/waid_scheduler_lab.py --retroactive --retro-begin "2026-01-01 00:00:00" --retro-end "2026-01-05 00:00:00"
-
-```
-
-
-This mode executes the setup sequence, iterates through the specified interval using incremental steps, and dynamically assigns `WAID_RETRO_NOW` for each iteration.
-
-### 2. Orchestration & Time Mocking (`waid_orchestrate_lab.py`)
-
-The core orchestrator coordinates individual pipeline stages. To test or execute the pipeline against a specific simulated point in time, propagate the `WAID_RETRO_NOW` environment variable directly from your terminal:
-
-```bash
-export WAID_SOURCE=/home/alex/waid
-export WAID_RETRO_NOW="2026-02-15 12:00:00"
-python src/waid_orchestrate_lab.py --run-mode incremental
-
-```
+* **`WAID_SOURCE`** — must be predefined in your terminal session, pointing to the project root (e.g., `/home/username/waid`).
+* **`WAID_SETUP_MODE`** — controls pipeline setup and initialization: `0` normal incremental execution; `1` database reset; `2` complete reset; `3` force ML model training.
+* **`WAID_RETRO_NOW`** — overrides the current system timestamp during simulations or backfilling to evaluate historic periods deterministically.
+* **`WAID_PIPELINE_TIMEOUT_MIN`** — per-stage timeout enforced by `PipelineRunner`.
 
 ---
 
-## 🛠️ Pipeline Components & Execution Reference
+## 9. Tech Stack & Infrastructure
 
-The framework is organized into modular steps and orchestration utilities spanning ingestion, transformation, machine learning, and visualization:
-
-### Stage 01: Ingestion & Profiling
-
-* **`waid_01_1_ingest_ecowitt.py`**: Automatically downloads monthly CSV files directly from the hardware gateway via HTTP (`wget`/`urllib`), storing raw files as `{YYYYMM}.csv` or `{YYYYMM}.full` under `ecowitt_dir` managed by `WaidBoot`.
-* **`waid_01_2_ingest_era5.py`**: Connects directly to Copernicus CDS APIs to download, extract, and consolidate ERA5 single-level atmospheric reanalysis data into multidimensional NetCDF files (`.nc` and `.full`) using standardized UTC timestamps.
-* **`waid_02_2_profile_era5.py`**: Inspects structural integrity, dimensions, variables, units, and missing values (`NaN`) in ERA5 NetCDF files, validating latitude/longitude against local weather stations.
-
-### Stage 02: Synchronization & Staging
-
-* **`waid_02_2_sync_ecowitt.py`**: Parses Ecowitt telemetry CSVs, normalizes timestamps to UTC, and performs safe `INSERT OR IGNORE` batch updates into SQLite via a temporary `staging_ecowitt` table using an epoch timestamp.
-* **`dbt staging models (`stg_ecowitt`)**`: Cleans and types raw Ecowitt fields (temperature, humidity, pressure, wind, solar radiation, rain) with data quality checks (`--store-failures`).
-
-### Stage 03: Matching & Bias Analysis
-
-* **`waid_03_1_match_datasets.py`**: Performs temporal/spatial matching between cleaned hourly Ecowitt records and ERA5 reanalysis data via a left join, saving outputs to `match_records` and generating CSV checkpoints.
-* **`dbt intermediate models (`stg_matches`, `int_matches_bias`)**`: Standardizes datasets, computes operational sensor-vs-ERA5 drift features, and tracks threshold boundaries dynamically via environment variables.
-* **`utils/waid_debug_analyze_bias.py`**: Quick diagnostic sanity checker computing descriptive statistics (mean, std, min, max) for key weather variables over a specified `YYYYMM` period.
-
-### Stage 04: Station Specs & Setup
-
-* **`waid_04_2_setup_specs.py`**: Analyzes the last 14 days of raw Ecowitt data to estimate sensor resolution and deadband specifications, storing them as JSON configurations within the `station_metadata` table.
-
-### Stage 05: Machine Learning Tensors & Training
-
-* **`waid_05_1_ml_tensors.py`**: Extracts hourly telemetry, enriches inputs with cyclic time embeddings (hour/day), and serializes sliding-window 3D tensors (`X` samples × lookback × 10 features, `Y` samples × forecast × 6 features) into `.pkl` files using `joblib`.
-* **`waid_05_2_ml_train.py`**: Loads 3D tensors via a memory-efficient `tf.data` pipeline, adds theoretical solar radiation features, trains an LSTM network, and updates the SQLite Feature Store Model Registry.
-
-### Stage 06: Inference & Quality Assessment
-
-* **`waid_06_1_inference_forecast.py`**: Manages the 6-hour forecasting pipeline, enforcing physics-safe guardrails and hardware quantization, and logging multi-step forecasts, actuals, historical biases, and drifts.
-* **`dbt mart models (`inference_stats`, `inference_prediction`, `inference_quality`, `inference_forecast`)**`: Aggregates metrics, maintains incremental model outputs, and evaluates prediction errors against ground-truth and ERA5 baselines.
-* **`waid_06_4_inference_quality.py`**: Verifies database schemas, table row counts, and consistency benchmarks for inference and quality tables.
-
-### Stage 07 & 08: Forecasting & Visualization
-
-* **`waid_07_1_export_deploy_db.py`**: Executes an ETL pipeline that extracts operational weather forecasts and quality metrics from the internal lab database, consolidates the data via a left join, and exports it into an isolated SQLite database (`WAID_DEPLOY_FILE`) for public dissemination.
-* **`waid_08_1_viz_streamlit_app.py`**: Provides a Streamlit-based analytics dashboard that monitors operational weather performance, including 3-way comparisons between model predictions, local sensor data (Ecowitt), and ERA5 ground truth metrics.
-* **`waid_08_2_doc_dbt_deploy.py`**: Generate and deploy an automated Markdown data dictionary from current dbt data models.
+* **Core language:** Python 3.12 / 3.13
+* **Machine learning:** TensorFlow / Keras (LSTM), Scikit-Learn
+* **Data transformation:** dbt, Pandas, NumPy
+* **Storage & orchestration:** SQLite (edge/local mocking), Loguru, custom orchestrator (`waid_orchestrate.py`, `waid_scheduler.py`)
+* **Deployment:** dual-platform execution (resource-constrained edge + lab draft pipelines) via Docker, Docker Compose, and cross-platform launchers (`start.sh` / `start.bat`)
+* **Dependencies & testing:** `requirements.txt` installed in a local `.venv`; tested via `pytest` (`pyproject.toml`, `conftest.py`)
 
 ---
 
-## 💻 Tech Stack & Infrastructure
+## 10. Key Features
 
-* **Core Language:** Python 3.12 / 3.13
-* **Machine Learning:** TensorFlow / Keras (LSTM models), Scikit-Learn
-* **Data Transformation & Modeling:** `dbt` (Data Build Tool), Pandas, NumPy
-* **Storage & Orchestration:** SQLite (Edge/Local Mocking), Loguru, Custom Pipeline Orchestrator (`waid_orchestrate_lab.py`, `waid_scheduler_lab.py`)
-* **Deployment Context:** Dual platform execution supporting resource-constrained Edge environments and Lab draft pipelines via Docker, Docker Compose, and cross-platform launcher scripts (`start.sh` / `start.bat`).
-* **Dependencies & Testing:** Managed through `requirements.txt` (installed by default in a local `.venv` environment) and tested via `pytest` (`pyproject.toml`, `conftest.py`).
+* **Incremental forecast reconciliation** — automatically updates past predictions with real telemetry as new readings arrive, to evaluate live drift.
+* **Resilient live fallbacks** — fault tolerance for network delays, timestamp microsecond normalization, and boundary-checked physical metric clipping (e.g., solar radiation and precipitation bounds).
+* **Deterministic deployment** — fully automated model artifact registry storing scaler pipelines, versioned network weights, and reproducible evaluation benchmarks.
 
 ---
 
-## Key Features
+## 🚧 Upcoming Scripts & Modes (Work in Progress)
 
-* **Incremental Forecast Reconciliation:** Automatically updates past predictions with real telemetry as new readings become available to evaluate live drift.
-* **Resilient Live Fallbacks:** Built-in fault tolerance for network delays, timestamp microsecond normalization, and boundary-checked physical metric clipping (e.g., solar radiation and precipitation bounds).
-* **Deterministic Deployment:** Fully automated model artifact registry storing scaler pipelines, versioned network weights, and reproducible evaluation benchmarks.
+Dedicated modules and specialized execution modes under active development, **not yet available in the public repository**:
 
+* **`waid_gaps.py`** — gap detection and coverage inspection across telemetry, matching, and inference series.
+* **`waid_backfill.py`** — dedicated historical backfill workflow for cleanly populating or rebuilding past periods.
+* **`waid_retroactive.py`** — dedicated retroactive simulation workflow for stepping through historical timelines deterministically.
+* **Dispatcher & mode alignment** — ongoing integration of these workflows with `waid_startup.py` and orchestration scripts, keeping the continuous loop separate.

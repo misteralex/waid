@@ -25,11 +25,11 @@ Derived from end-to-end system specifications and domain-specific meteorological
 * **Mapped Implementation Scripts:**
 `test_waid_01_1_ingest_ecowitt.py`, `test_waid_01_2_ingest_era5.py`,
 `test_waid_01_3_profile_era5.py`, `test_waid_02_1_dbt_sync.py`,
-`test_waid_02_2_sync_ecowitt.py`, `test_waid_03_1_match_datasets.py`
+`test_waid_02_2_sync_station.py`, `test_waid_03_1_match_datasets.py`
 
 ### FR-02: Physics-Informed Data Contracts & Guardrails
 * **Description:** Data ingestion and transformation layers must enforce domain-specific physical laws rather than syntax-only checks. Any physical violation (e.g., negative solar radiation during nighttime, negative precipitation rates, relative humidity outside the $0-100\%$ range) must be intercepted, corrected, or filtered prior to downstream processing.
-* **Mapped Implementation Scripts:** `test_waid_04_1_dbt_setup_metadata.py`, `test_waid_04_2_setup_specs.py`, `test_waid_shared.py`
+* **Mapped Implementation Scripts:** `test_waid_04_1_dbt_setup_metadata.py`, `test_waid_04_2_setup_specs.py`, `test_waid_common.py`
 
 ### FR-03: Deterministic Thermodynamic Modeling via dbt
 * **Description:** Validated raw data must be processed through an analytical transformation chain managed by dbt, calculating deterministic, traceable, and reproducible key microclimatic derived parameters (**Vapor Pressure Deficit - VPD**, **Dew Point**, **Enthalpy**, and **Temperature-Humidity Index - THI**).
@@ -46,13 +46,13 @@ Derived from end-to-end system specifications and domain-specific meteorological
 
 | Test ID | Module / Component Name | Status | Implementation Script / Path |
 | :--- | :--- | :--- | :--- |
-| **T011** | Ecowitt Ingestion & Download | Implemented | `test_waid_01_1_download_ecowitt.py` |
+| **T011** | Station Ingestion & Download | Implemented | `test_waid_01_1_download_station.py` |
 | **T012** | ERA5 NetCDF Download | Implemented | `test_waid_01_2_download_era5.py` |
 | **T013** | ERA5 NetCDF Profiling | Implemented | `test_waid_01_3_profile_era5.py` |
 | **T021** | Database initialization and full dbt setup | Implemented | `test_waid_02_1_sync_dbt.py` |
-| **T022** | Ecowitt Temporal Synchronization | Implemented | `test_waid_02_2_sync_ecowitt.py` |
-| **T023** | Executes and tests dbt staging models for Ecowitt | Implemented | `test_waid_02_3_dbt_staging_ecowitt.py` |
-| **T024** | Ecowitt Statistics Synchronization | Planned | `test_waid_02_4_sync_ecowitt_statitics.py` |
+| **T022** | Station Temporal Synchronization | Implemented | `test_waid_02_2_sync_station.py` |
+| **T023** | Executes and tests dbt staging models for Station | Implemented | `test_waid_02_3_dbt_staging_station.py` |
+| **T024** | Station Statistics Synchronization | Planned | `test_waid_02_4_sync_station_statitics.py` |
 | **T025** | ERA5 Statistics Synchronization | Planned | `test_waid_02_5_sync_era5_statitics.py` |
 | **T031** | Multi-Source Dataset Matching | Implemented | `test_waid_03_1_match_datasets.py` |
 | **T032** | Runs and tests matched datasets in dbt | Implemented | `test_waid_03_2_dbt_matches_datasets.py` |
@@ -71,11 +71,11 @@ Derived from end-to-end system specifications and domain-specific meteorological
 | **T073** | Secrets Scanning & Dependency Vulnerability Check | Planned / Security | `test_waid_07_3_security_audit.py` |
 | **T081** | Streamlit Dashboard Integration & Viz | Implemented | `test_waid_08_1_viz_streamlit_app.py` |
 | **T082** | dbt Deployment & Compilation Check | Implemented | `test_waid_08_2_doc_dbt_deploy.py` |
-| **T091** | System Orchestrator | Implemented | `test_waid_orchestrate.py`, `test_waid_orchestrate_lab.py` |
-| **T092** | Scheduler | Implemented | `test_waid_scheduler_lab.py` |
-| **T093** | Bias Analysis & Timestamp Debug Utilities | Implemented | `test_waid_debug_analyze_bias.py`, `test_waid_debug_timestamps.py` |
-| **T094** | Shared functions | Implemented | `test_waid_shared.py` |
-| **M010** | Dedicated Ecowitt Station Mock Server | Pending / Roadmap | `waid/mock/waid_ecowitt_server.py` |
+| **T091** | System Orchestrator | Implemented | `test_waid_orchestrate.py` |
+| **T092** | Scheduler | Implemented | `test_waid_scheduler.py` |
+| **T093** | Bias Analysis & Timestamp Debug Utilities | Implemented | `test_waid_03_3_debug_analyze_bias.py`, `test_waid_debug_timestamps.py` |
+| **T094** | Shared functions | Implemented | `test_waid_common.py` |
+| **M010** | Dedicated Station Station Mock Server | Pending / Roadmap | `waid/mock/waid_station_server.py` |
 | **M020** | ERA5 NetCDF Streamer Provider | Pending / Roadmap | `waid/mock/waid_era5_provider.py` |
 | **M030** | Scenario & Anomaly Generator | Pending / Roadmap | `waid/mock/waid_scenario_generator.py` |
 
@@ -85,9 +85,9 @@ Derived from end-to-end system specifications and domain-specific meteorological
 
 #### 1. Ingestion, Profiling & Synchronization (FR-01)
 
-* T011 | test_waid_01_1_download_ecowitt.py
+* T011 | test_waid_01_1_download_station.py
   - @param mock_http_client: Mocked HTTP session for local telemetry endpoints.
-  - @return bool: Assertion status for raw Ecowitt payload extraction.
+  - @return bool: Assertion status for raw Station payload extraction.
   - Description: Validates asynchronous fetching of high-frequency local sensor JSON payloads, handling network timeouts and verifying UTC timestamp formatting.
 
 * T012 | test_waid_01_2_download_era5.py
@@ -105,20 +105,20 @@ Derived from end-to-end system specifications and domain-specific meteorological
   - @return bool: Assertion status for database initialization and dbt seed execution.
   - Description: Verifies local SQLite/Postgres schema creation and executes initial dbt seeds for static lookup tables.
 
-* T022 | test_waid_02_2_sync_ecowitt.py
-  - @param raw_ecowitt_df: Raw station payload DataFrame.
+* T022 | test_waid_02_2_sync_station.py
+  - @param raw_station_df: Raw station payload DataFrame.
   - @return bool: Assertion status for deduplication and UTC alignment.
   - Description: Validates deduplication, time series continuity, and column normalization for local station telemetry.
 
-* T023 | test_waid_02_3_dbt_staging_ecowitt.py
-  - @param staged_model_output: Compiled execution output for stg_ecowitt.
+* T023 | test_waid_02_3_dbt_staging_station.py
+  - @param staged_model_output: Compiled execution output for stg_station.
   - @return bool: Assertion status for schema compliance.
-  - Description: Tests dbt model compilation and execution for Ecowitt staging views.
+  - Description: Tests dbt model compilation and execution for Station staging views.
 
-* T024 | test_waid_02_4_sync_ecowitt_statitics.py (Planned)
-  - @param ecowitt_history_df: Historical station telemetry DataFrame.
+* T024 | test_waid_02_4_sync_station_statitics.py (Planned)
+  - @param station_history_df: Historical station telemetry DataFrame.
   - @return bool: Assertion status for statistical boundary calculations.
-  - Description: Tests periodic computation of empirical hardware resolution limits, deadbands, and moving statistical baselines for Ecowitt telemetry.
+  - Description: Tests periodic computation of empirical hardware resolution limits, deadbands, and moving statistical baselines for Station telemetry.
 
 * T025 | test_waid_02_5_sync_era5_statitics.py (Planned)
   - @param era5_history_df: Historical ERA5 reanalysis DataFrame.
@@ -126,7 +126,7 @@ Derived from end-to-end system specifications and domain-specific meteorological
   - Description: Computes long-term statistical metrics, percentile distributions, and climatological normals for ERA5 grid cells.
 
 * T031 | test_waid_03_1_match_datasets.py
-  - @param ecowitt_ts_df: High-frequency local time series.
+  - @param station_ts_df: High-frequency local time series.
   - @param era5_ts_df: Low-frequency reanalysis time series.
   - @return bool: Assertion status for seamless multi-source fusion.
   - Description: Fuses local telemetry with delayed reanalysis grids into a continuous UTC dataset without temporal gaps.
@@ -191,7 +191,7 @@ Derived from end-to-end system specifications and domain-specific meteorological
 
 * T064 | test_waid_06_4_inference_quality.py
   - @param prediction_log_df: Historical forecast log DataFrame.
-  - @param actual_observation_df: Subsequent real Ecowitt observation DataFrame.
+  - @param actual_observation_df: Subsequent real Station observation DataFrame.
   - @return bool: Assertion status for delta residual calculations.
   - Description: Evaluates prediction accuracy by calculating deltas between 6-hour predictions and real subsequent station observations.
 
@@ -228,32 +228,32 @@ Derived from end-to-end system specifications and domain-specific meteorological
   - @return bool: Assertion status for documentation compile success.
   - Description: Verifies automated dbt documentation compilation and static deployment staging.
 
-* T091 | test_waid_orchestrate.py / test_waid_orchestrate_lab.py
+* T091 | test_waid_orchestrate.py
   - @param pipeline_config: Execution parameters dictionary.
   - @return bool: Assertion status for end-to-end execution.
   - Description: End-to-end integration test executing the complete pipeline lifecycle from ingestion through inference.
 
-* T092 | test_waid_scheduler_lab.py
+* T092 | test_waid_scheduler.py
   - @param loop_controller: Synchronous loop controller context.
   - @return bool: Assertion status for synchronous iteration and keep-alive ping execution.
   - Description: Tests synchronous execution loop scheduling, ensuring keep-alive pings (ping_streamlit) run directly within the main loop without periodic timer threads.
 
-* T093 | test_waid_debug_analyze_bias.py / test_waid_debug_timestamps.py
+* T093 | test_waid_03_3_debug_analyze_bias.py / test_waid_debug_timestamps.py
   - @param diagnostic_logs: Path to execution log files.
   - @return bool: Assertion status for diagnostic metric extraction.
   - Description: Utility diagnostic test suite for inspecting feature bias anomalies and verifying timestamp timezone alignments across UTC layers.
 
-* T094 | test_waid_shared.py
-  - @param shared_module: Imported waid_shared utility library.
+* T094 | test_waid_common.py
+  - @param shared_module: Imported waid_common utility library.
   - @return bool: Assertion status for thermodynamic equations.
   - Description: Direct unit testing of shared thermodynamic calculations (VPD, Dew Point, Enthalpy, THI) and central system utility functions.
 
 #### 6. Roadmap Mock Servers & Simulation Infrastructure (M010 - M030)
 
-* M010 | waid/mock/waid_ecowitt_server.py (Pending / Roadmap)
+* M010 | waid/mock/waid_station_server.py (Pending / Roadmap)
   - @param mock_port: Local network port for server binding.
   - @return HTTPServer: Running local HTTP server instance.
-  - Description: Dedicated local mock server simulating live Ecowitt station HTTP pushes for edge testing without external network dependencies.
+  - Description: Dedicated local mock server simulating live Station station HTTP pushes for edge testing without external network dependencies.
 
 * M020 | waid/mock/waid_era5_provider.py (Pending / Roadmap)
   - @param netcdf_template: Synthetic NetCDF template dataset.
@@ -269,9 +269,9 @@ Derived from end-to-end system specifications and domain-specific meteorological
 
 ## 5. Integration & Functional Test Suite
 
-1. Ingestion & Temporal Alignment Test (Ecowitt + ERA5) [T011 - T031]
+1. Ingestion & Temporal Alignment Test (Station + ERA5) [T011 - T031]
    - Description: Validates multi-source asynchronous data ingestion from high-frequency local telemetry 
-     (Ecowitt) and global reanalysis grids (Copernicus ERA5 NetCDF). Verifies proper temporal alignment 
+     (Station) and global reanalysis grids (Copernicus ERA5 NetCDF). Verifies proper temporal alignment 
      and zero-gap continuous UTC time-series generation despite the inherent ~5-day ERA5 publishing delay.
    - Mapped Test IDs: T011, T012, T013, T021, T022, T023, T031
 
@@ -295,7 +295,7 @@ Derived from end-to-end system specifications and domain-specific meteorological
 5. Incremental Inference & Dashboard Update Test [T061, T064, T071, T081]
    - Description: Tests real-time 6-hour nowcast generation, execution of incremental database writes 
      (SQLite/Supabase), and Streamlit app rendering. Ensures that prediction tables incrementally update 
-     records with real subsequent Ecowitt observations to calculate error deltas without overwriting 
+     records with real subsequent Station observations to calculate error deltas without overwriting 
      historical prediction outputs.
    - Mapped Test IDs: T061, T064, T071, T081
 
@@ -341,7 +341,7 @@ Derived from end-to-end system specifications and domain-specific meteorological
 To ensure open-source maintainability, contribution readiness, and production-grade reliability, the WAID testing framework is structured across seven core QA pillars:
 
 1. **Unit Tests:** Granular validation of core individual functions (e.g., mathematical formulas, tensor shapes, and parsing routines).
-2. **Integration Tests:** Verification of interactions between major components (e.g., Ecowitt/ERA5 ingestion matching, dbt analytical models, and SQLite/Supabase synchronization).
+2. **Integration Tests:** Verification of interactions between major components (e.g., Station/ERA5 ingestion matching, dbt analytical models, and SQLite/Supabase synchronization).
 3. **End-to-End (E2E) Tests:** Simulation of critical user workflows from raw data ingestion and ML nowcasting down to the live Streamlit dashboard updates.
 4. **Regression Tests:** Persistent test cases mapped to identified bugs and previously implemented features to prevent backsliding.
 5. **Automated CI/CD Execution:** Continuous integration pipelines triggering fast unit/guardrail checks on pull requests and full integration suites on scheduled merges.

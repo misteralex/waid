@@ -1,6 +1,6 @@
 ## Global Architecture
 
-**WAID (Weather AI Direct Nowcasting)** is an end-to-end, edge-native data engineering framework designed to process local telemetry (Ecowitt) alongside satellite/reanalysis data, delivering physics-constrained 6-hour nowcasting via LSTM models.
+**WAID (Weather AI Direct Nowcasting)** is an end-to-end, edge-native data engineering framework designed to process local telemetry (Station) alongside satellite/reanalysis data, delivering physics-constrained 6-hour nowcasting via LSTM models.
 
 **WAID** is designed as a **portable, multi-environment weather forecasting platform**. The same core pipeline can run on a conventional PC/server or on a resource-constrained ARM Edge device, while the resulting data can be consumed either locally or through a remote cloud deployment.
 
@@ -12,7 +12,7 @@ WAID ARCHITECTURE
        v
 Input data
        |
-       +-- Ecowitt telemetry
+       +-- Station telemetry
        |
        +-- ERA5 / satellite
        |
@@ -79,32 +79,25 @@ For a detailed technical breakdown of the mathematical background and physical t
 
 ## The "Edge-Native" Advantage
 
-For short-term nowcasting, local observations serve as the ultimate ground truth. While global reanalysis data and satellite imagery provide critical context, real-time telemetry from local hardware (Ecowitt) captures immediate shifts—such as a sudden pressure drop or a micro-burst of wind—that global models simply cannot resolve in time.
+For short-term nowcasting, local observations serve as the ultimate ground truth. While global reanalysis data and satellite imagery provide critical context, real-time telemetry from local hardware (Station) captures immediate shifts—such as a sudden pressure drop or a micro-burst of wind—that global models simply cannot resolve in time.
 
 The WAID architecture prioritizes this local data to refine forecasts within a tight 6-hour nowcasting window. To maintain high-fidelity responsiveness at the edge, the system processes inputs through a structured, synchronized pipeline:
 
 By executing this sequence locally, the system ensures that the "ground truth" remains the primary driver of the prediction, allowing the model to adapt to the specific microclimate in real-time.
-
-## Orchestration Without the Bloat
-
 ## The Light Orchestration
 
 A significant challenge in edge-native engineering is the hardware constraint of resource-limited platforms. Traditional, heavyweight orchestration stacks often introduce unnecessary memory and CPU overhead, consuming cycles better reserved for model inference and real-time data ingestion.
 
-To overcome this, WAID adopts a streamlined, edge-first orchestration engine centered around `waid_orchestrate_lab.py` and the continuous operational runner `waid_scheduler_lab.py`. This setup handles end-to-end processing—from dbt setup and data matching to ML inference and deployment exports—without relying on heavy third-party workflow managers.
+To overcome this, WAID adopts a streamlined, edge-first orchestration layer built around two lightweight components:
+- **`waid_orchestrate.py`**: The core execution engine handling end-to-end processing—from dbt setup and data matching to ML training, inference, and deployment exports—across incremental, backfill, and retroactive regimes.
+- **`waid_scheduler.py`**: The continuous operational daemon driving periodic incremental runs, dashboard keep-alive checks, and virtual station lifecycle management without relying on heavy third-party workflow servers.
 
-The system seamlessly adapts across two core deployment environments:
-* **Host / PC Environment (Bare-metal or Docker)**: Used for prototyping, retroactive historical simulations, model retraining, and cloud deployment pipelines (`WAID_DEPLOY_MODE=cloud`).
-* **ARM64 Edge Board (Docker)**: Used for low-power, autonomous edge deployments (`WAID_DEPLOY_MODE=local`), where lightweight execution and minimal memory footprint are paramount.
+This architecture adapts cleanly across WAID's three deployment modes:
+- **Local Bare-Metal PC (`WAID_DEPLOY_MODE=local`)**: For rapid prototyping, script debugging, and offline historical simulations.
+- **Containerized x86_64 (`WAID_DEPLOY_MODE=cloud`)**: For reproducible server-side execution and cloud database pipelines.
+- **ARM64 Edge Board**: For low-power, autonomous field nodes where minimal memory footprint and local SQLite buffering are paramount.
 
-This "lean execution" paradigm demonstrates that sophisticated, physics-informed AI does not require bloated infrastructure to deliver enterprise-grade reliability at the edge.
-
-To solve for this, WAID utilizes a "dual execution model" tailored to the specific environment:
-
-* **Prefect**: Utilized for laboratory environments and cloud-based pipelines where high-level orchestration, DAG dependency tracking, and visibility are beneficial.
-* **Lightweight Edge Daemon**: `waid_scheduler_lab.py` and `waid_orchestrate_lab.py` act as a lightweight operational daemon designed specifically for low-power local execution on ARM64 edge nodes.
-
-This flexibility is further supported by three distinct deployment modes: Local Bare-Metal PC for prototyping and model experimentation, Containerized x86_64 for scalable cloud pipelines, and the ARM64 Edge Board for production deployments. This "lean execution" principle proves that sophisticated AI does not require bloated infrastructure to deliver enterprise-grade reliability at the edge.
+This "lean execution" principle demonstrates that sophisticated, physics-informed AI does not require bloated infrastructure to deliver enterprise-grade reliability at the edge.
 
 ## The Continuous Feedback Loop as a Reality Check
 
@@ -136,7 +129,7 @@ This decoupling ensures that the public-facing Streamlit dashboard remains high-
 - **Hybrid Ingestion & Synchronization Pipeline**:
   Dealing with heterogeneous temporal resolutions and sensor latency required a robust staging strategy — integrating automated NetCDF ingest (Copernicus CDS API) with local station CSV telemetry using UTC normalization and bounded interpolation.
 - **Edge-Optimized Orchestration**:
-  Running heavy orchestration stacks on ARM hardware introduces unnecessary overhead. WAID solves this by implementing a dual execution model: Prefect for lab/cloud pipelines, and a custom, lightweight operational daemon (`waid_scheduler_lab.py` / `waid_orchestrate_lab.py`) for ARM edge nodes.
+  Running heavy orchestration stacks on ARM hardware introduces unnecessary overhead. WAID solves this with a lean, native execution layer (`waid_orchestrate.py` and `waid_scheduler.py`) that supports both interactive/retroactive runs on host machines and autonomous, low-footprint operation on ARM edge nodes.
 - **Live Reconciled Inference & Metrics**:
   Inference isn't just about outputting predictions; it's about tracking drift. The pipeline dynamically updates past forecasts with live incoming telemetry to continually benchmark MAE, historical bias, and sensor drift against ERA5 baselines.
 - **Isolated Data Products for Dissemination**:
@@ -157,35 +150,50 @@ WAID supports 3 distinct deployment modes:
 
 ### Orchestration Architecture & CLI Options
 
-WAID provides two orchestration strategies depending on the available computing resources:
+WAID uses a lightweight, native Python orchestration layer designed to minimize memory and CPU overhead across both conventional PC/server hosts and resource-constrained ARM edge devices:
 
-- **Prefect orchestration** is intended for production deployments running on conventional PC/server infrastructure. It provides workflow scheduling, deployment management, worker execution, monitoring, and operational control.
-- **Lightweight Edge orchestration** is used on ARM and other resource-constrained devices via `waid_scheduler_lab.py` and `waid_orchestrate_lab.py`.
+- **`waid_orchestrate.py`** is the core pipeline execution engine, managing incremental runs, historical backfills, retroactive simulations (`WAID_RETRO_NOW`), stage filtering (`--skip`, `--start-from`), maintenance setup modes (`WAID_SETUP_MODE`), and per-stage timeouts.
+- **`waid_scheduler.py`** is the continuous operational daemon, driving periodic incremental updates, startup gap checks, dashboard keep-alive pings, and virtual station lifecycle management without external workflow servers.
 
-#### Orchestrator Usage & CLI Options (`waid_orchestrate_lab.py`)
+#### Orchestrator Usage & CLI Options (`waid_orchestrate.py`)
 
 ```bash
-python src/waid_orchestrate_lab.py [OPTIONS]
+python src/waid_orchestrate.py [OPTIONS]
 ```
 
 | Flag | Description | Default |
 | :--- | :--- | :--- |
-| `--run-mode` | Operational mode: `incremental` or `backfill`. | `incremental` |
-| `--skip-ingestion` | Skips raw telemetry fetching and reanalysis downloads. | `False` |
-| `--skip-ingestion-ml-deploy` | Skip ingestion, ML training, and deploy/viz steps (executes inference & quality sequence only). | `False` |
-| `--start-from` | Fast-forwards execution directly to a specific step script name. | `None` |
-| `--period` | Target period in `YYYY-MM` format. | Active month |
-| `--begin-period` / `--end-period` | Start and end month range for backfill runs. | `None` |
-| `--retro-now` | Injects simulated UTC timestamp (`YYYY-MM-DD HH:MM:SS`) for retroactive testing. | `None` |
+| `--run-mode` | Execution regime: `incremental`, `backfill` (iterates periods from `--begin-period` to `--end-period` across stages `01_1`–`04_2`), `retroactive`, or `gap`. | `incremental` |
+| `--skip` | Stage prefixes or names to skip (e.g. `--skip 01 05 08_2` or `--skip 08.2`). | `[]` |
+| `--skip-ingestion` | Skips data ingestion and profiling stages (`01_1`, `01_2`, `01_3`). | `False` |
+| `--start-from` | Fast-forwards execution directly to a specific stage name or prefix. | `None` |
+| `--period` | Target period in `YYYY-MM` format (derived from `--retro-now` or current month if omitted). | `None` |
+| `--begin-period` / `--end-period` | Start and end month range (`YYYY-MM`) for `backfill` runs. | `None` |
+| `--retro-now` | Simulated current timestamp (`YYYY-MM-DD HH:MM:SS`) for retroactive execution. | `None` |
 
-### Continuous and Retroactive Execution
+#### Orchestrator Usage & CLI Options (`waid_orchestrate.py`)
 
-The pipeline supports both **forward operational execution** and **retroactive historical execution**.
+```bash
+python src/waid_orchestrate.py [OPTIONS]
+```
 
-- In normal operation, the scheduler periodically executes the pipeline and updates the latest forecast according to the configured scheduling interval. The system is designed to support frequent forecast updates, with **6-hour forecasting representing the intended operational horizon and update cadence**.
-- The **retroactive mode** allows the complete pipeline to be executed against historical periods prior to the current date. Through simulated timestamps such as `WAID_RETRO_NOW` (or `--retro-now`), the system can reproduce the state of the pipeline at previous points in time without modifying the host operating system clock.
+| Flag | Description | Default |
+| :--- | :--- | :--- |
+| `--run-mode` | Execution regime: `incremental`, `backfill`, `retroactive`, or `gap`. | `incremental` |
+| `--skip` | Stage prefixes or names to skip (e.g. `--skip 01 05 08_2` or `--skip 08.2`). | `[]` |
+| `--skip-ingestion` | Skips data ingestion and profiling stages (`01_1`, `01_2`, `01_3`). | `False` |
+| `--start-from` | Fast-forwards execution directly to a specific stage name or prefix. | `None` |
+| `--period` | Target period in `YYYY-MM` format (derived from `--retro-now` or current month if omitted). | `None` |
+| `--begin-period` / `--end-period` | Start and end month range (`YYYY-MM`) for `backfill` runs. | `None` |
+| `--retro-now` | Simulated current timestamp (`YYYY-MM-DD HH:MM:SS`) for retroactive execution. | `None` |
 
-Retroactive execution is particularly useful for **historical validation, model evaluation, backtesting, debugging, and reproducibility**.
+##### Execution Notes
+
+- **Retroactive Execution (`retroactive` / `WAID_RETRO_NOW`)**: Runs the pipeline against a simulated clock without altering the system time, deriving `--period` (`YYYY-MM`) from `--retro-now` when omitted. Retroactive execution is particularly useful for **historical validation, model evaluation, backtesting, debugging, and reproducibility**.
+- **Backfill Execution (`backfill`)**: Iterates over each `YYYY-MM` period from `--begin-period` to `--end-period` across preparation stages (`01_1` through `04_2`), omitting ML training/inference and export/visualization stages.
+- **ML Bypass & Setup Modes**: In `incremental` and `retroactive` runs, ML stages (`05_1`–`05_3`) are skipped when the latest prediction in the database is newer than `forecast_horizon_hours` (unless `--period` is omitted in standalone mode or `WAID_SETUP_MODE=3` forces training and stops before inference/export/viz). `WAID_SETUP_MODE` values `1` and `2` perform soft or hard profile resets with backups before stage execution.
+
+- **Stage Timeout & Exit Status**: Each stage subprocess is guarded by `WAID_PIPELINE_TIMEOUT_MIN`, terminating the child process tree on timeout and reporting canonical statuses (`SUCCEEDED`, `FAILED`, `TIMED_OUT`, `IDLE`).
 
 ### Externalized Configuration
 
@@ -235,32 +243,30 @@ Weather Station / External Data
 ### Host vs. Edge Architecture
 
 The main architectural distinction is the **execution environment rather than the forecasting logic**:
-
 ```text
 WAID Pipeline
-      |
-      +-- Host / PC
-      |    |
-      |    +-- Prefect Stack
-      |
-      +-- ARM Edge
-           |
-           +-- Lightweight Scheduler (waid_scheduler_lab.py)
-      |
-      v
-Same Core Pipeline
-      |
-      +-- Local
-      |    |
-      |    +-- SQLite
-      |         |
-      |         +-- Local Streamlit
-      |
-      +-- Cloud
-           |
-           +-- PostgreSQL
-                |
-                +-- Streamlit Cloud
+  |
+  +-- Host / PC
+  |     |-- Lightweight Scheduler 
+        |   (waid_scheduler.py <-> waid_orchestrate.py)
+        |
+  |     +-- Local web management (Streamlit / diagnostics)
+  |
+  +-- ARM Edge
+        +-- Lightweight Scheduler 
+            (waid_scheduler.py <-> waid_orchestrate.py)
+          |
+          |
+          v
+      Same Core Pipeline
+        |
+        +-- Local
+        |     +-- SQLite
+        |           +-- Local Streamlit
+        |
+        +-- Cloud
+              +-- PostgreSQL
+                    +-- Streamlit Cloud
 ```
 
 ### Operational Characteristics
@@ -268,7 +274,7 @@ Same Core Pipeline
 The overall design provides:
 
 - **Portability:** The same pipeline runs on PC/server and ARM Edge hardware.
-- **Resource awareness:** Prefect is used where sufficient resources are available, while Edge deployments use `waid_scheduler_lab.py`.
+- **Resource awareness:** The native Python orchestration layer (`waid_orchestrate.py` and `waid_scheduler.py`) adapts seamlessly to available hardware—supporting full interactive runs, backfills, and local web diagnostics on host systems while maintaining a minimal memory footprint on Edge deployments.
 - **Local autonomy:** Edge devices store and process forecasts locally without requiring continuous cloud connection.
 - **Cloud publication:** Forecast results are optionally synchronized to a remote PostgreSQL/Supabase environment.
 - **Flexible visualization:** Data can be consumed by local Streamlit or Streamlit Community Cloud.

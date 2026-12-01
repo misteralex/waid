@@ -12,7 +12,7 @@ When running in retroactive simulation mode, the scheduler isolates execution ti
 
 ```bash
 # Retroactive simulation execution example
-python src/waid_scheduler_lab.py \
+python src/waid_scheduler.py \
   --retroactive \
   --retro-begin "2026-09-08 00:00:00" \
   --retro-end "2026-09-08 23:00:00"
@@ -30,7 +30,7 @@ WAID_RETRO_INTERVAL_HOURS=6
 At each 6-hour interval step, the pipeline:
 
 1. Sets `WAID_RETRO_NOW` to the simulated operational timestamp.
-2. Re-evaluates local telemetry (Ecowitt) up to `WAID_RETRO_NOW`.
+2. Re-evaluates local telemetry (Station) up to `WAID_RETRO_NOW`.
 3. Computes the deterministic solar physics features for the forecast window.
 4. Executes the LSTM inference engine to generate a physics-constrained 6-hour forecast horizon.
 5. Overwrites/upserts the operational forecast store (`inference_forecast`).
@@ -59,7 +59,7 @@ In this scenario, a permission block on the container's volume mount prevented t
 After resolving the container I/O permissions, the retroactive scheduler was executed across the same 24-hour period (`WAID_RETRO_INTERVAL_HOURS=6`).
 
 * **Behavior:** The scheduler systematically re-stepped through the interval (00:00, 06:00, 12:00, 18:00), generating fresh inference tensors and injecting updated solar physics embeddings at each step.
-* **Impact:** The predictions dynamically adapted to each 6-hour step horizon, accurately tracking the diurnal temperature curve recorded by the Ecowitt station.
+* **Impact:** The predictions dynamically adapted to each 6-hour step horizon, accurately tracking the diurnal temperature curve recorded by the Station station.
 * **Drift Metric:** The **Drift vs Bias** metric collapsed back down to an optimal **-0.08 °C**, confirming model integrity.
 
 *Figure 2: Fully reconciled forecast state following retroactive re-computation (-0.08 °C).*

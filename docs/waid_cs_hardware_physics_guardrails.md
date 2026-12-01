@@ -10,7 +10,7 @@ To bridge the gap between continuous ML outputs and physical edge capabilities, 
 
 ## 1. System Architecture: Centralized & Dynamic Metadata Pipeline
 
-The metadata architecture centers around two complementary mechanisms: a single source of truth for nominal hardware capabilities (`NOMINAL_SENSOR_SPECS` in `waid_shared.py`) and a profiling script (`waid_04_2_setup_specs.py`) that analyzes operational telemetry.
+The metadata architecture centers around two complementary mechanisms: a single source of truth for nominal hardware capabilities (`NOMINAL_SENSOR_SPECS` in `waid_common.py`) and a profiling script (`waid_04_2_setup_specs.py`) that analyzes operational telemetry.
 
 ```
        +------------------------------------+
@@ -96,14 +96,14 @@ Empirical profiling can detect artificial granularity introduced by firmware mul
 ## 5. Summary Parameters
 
 ```python
-# System Nominal Sensor Specifications (waid_shared.py)
+# System Nominal Sensor Specifications (waid_common.py)
 NOMINAL_SENSOR_SPECS = {
-    "ecowitt_temp": {"resolution": 0.1, "deadband": 0.0},
-    "ecowitt_rh": {"resolution": 1.0, "deadband": 0.0},
-    "ecowitt_pres": {"resolution": 0.1, "deadband": 0.0},
-    "ecowitt_wind": {"resolution": 0.1, "deadband": 0.2},
-    "ecowitt_solar": {"resolution": 0.1, "deadband": 0.0},  # Low-pass filter target
-    "ecowitt_rain": {"resolution": 0.2, "deadband": 0.2},  # Defensive mechanical threshold
+    "station_temp": {"resolution": 0.1, "deadband": 0.0},
+    "station_rh": {"resolution": 1.0, "deadband": 0.0},
+    "station_pres": {"resolution": 0.1, "deadband": 0.0},
+    "station_wind": {"resolution": 0.1, "deadband": 0.2},
+    "station_solar": {"resolution": 0.1, "deadband": 0.0},  # Low-pass filter target
+    "station_rain": {"resolution": 0.2, "deadband": 0.2},  # Defensive mechanical threshold
 }
 
 ```
