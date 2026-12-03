@@ -6,7 +6,8 @@
 @details Coordinates the end-to-end execution of the weather AI data pipeline.
          Automatically inspects DB state to dynamically toggle ML inference
          vs telemetry-only sync, supports granular stage skipping via --skip,
-         and handles maintenance setup modes (1, 2, 3).
+         handles maintenance setup modes (1, 2, 3), and delegates gap inspection
+         to waid_gaps.py.
 @author AF
 @date 2026
 """
@@ -41,6 +42,8 @@ import shutil
 import subprocess
 import tempfile
 from datetime import datetime, timezone
+import time
+import socket
 from loguru import logger
 import threading
 import psutil
@@ -51,8 +54,22 @@ FINAL_STATUS_IDLE = "IDLE"
 FINAL_STATUS_SUCCEEDED = "SUCCEEDED"
 FINAL_STATUS_FAILED = "FAILED"
 FINAL_STATUS_TIMED_OUT = "TIMED_OUT"
-PRESERVED_DATA_DIRS = {"backups", "era5"}
-PROFILE_DIRS = {"ecowitt", "mock", "weewx", "era5", "backups"}
+PRESERVED_DATA_DIRS = {"backups", "om"}
+PROFILE_DIRS = {"ecowitt", "mock", "weewx", "om", "backups"}
+
+
+def _get_env_retro_now() -> str | None:
+    """
+    @brief Reads and normalizes WAID_RETRO_NOW from the process environment.
+    @return Timestamp string if set and non-empty, otherwise None.
+    """
+    val = os.getenv("WAID_RETRO_NOW")
+    if val is None:
+        return None
+    cleaned = str(val).strip()
+    if not cleaned or cleaned.lower() == "none":
+        return None
+    return cleaned
 
 
 def log_final_pipeline_status(status: str, exit_code: int, detail: str | None = None) -> int:
@@ -79,11 +96,11 @@ def log_final_pipeline_status(status: str, exit_code: int, detail: str | None = 
     return exit_code
 
 
-def resolve_pipeline_regime(run_mode: str, retro_now: str | None) -> str:
+def resolve_pipeline_regime(run_mode: str, retro_now: str | None = None) -> str:
     """
     @brief Resolves the active execution regime among INCREMENTAL, BACKFILL, RETROACTIVE, and GAP.
     @param run_mode Explicit CLI run mode string.
-    @param retro_now Optional simulated timestamp string for retroactive execution.
+    @param retro_now Optional simulated timestamp string from WAID_RETRO_NOW.
     @return Uppercase regime identifier.
     """
     mode_upper = (run_mode or "incremental").strip().upper()
@@ -103,11 +120,11 @@ class PipelineRunner:
     @brief Handles execution of pipeline shell and dbt commands with logging and formatting.
     """
 
-    def __init__(self, env: WaidBoot, retro_now: str = None):
+    def __init__(self, env: WaidBoot, retro_now: str | None = None):
         """
-        @brief Initializes the PipelineRunner with environment settings and optional mock timestamp.
+        @brief Initializes the PipelineRunner with environment settings and optional env timestamp.
         @param env The bootstrap configuration environment instance (WaidBoot).
-        @param retro_now Simulated timestamp string for retroactive execution (YYYY-MM-DD HH:MM:SS).
+        @param retro_now Optional simulated timestamp string from WAID_RETRO_NOW (YYYY-MM-DD HH:MM:SS).
         """
         self.env = env
         self.retro_now = retro_now
@@ -319,7 +336,7 @@ def skips_ml_stage(skip_tokens: list[str]) -> bool:
     return any(is_stage_skipped(s, skip_tokens) for s in sample_ml_stages)
 
 
-def should_skip_ml_inference(env: WaidBoot, retro_now: str = None) -> bool:
+def should_skip_ml_inference(env: WaidBoot, retro_now: str | None = None) -> bool:
     """
     @brief Checks database state using get_last_inference_datetime to determine
            if ML model execution can be bypassed using UTC timestamps.
@@ -344,7 +361,7 @@ def should_skip_ml_inference(env: WaidBoot, retro_now: str = None) -> bool:
                 tzinfo=timezone.utc
             )
         except ValueError:
-            logger.warning(f"Invalid --retro-now format ('{retro_now}'). Falling back to current UTC time.")
+            logger.warning(f"Invalid WAID_RETRO_NOW format ('{retro_now}'). Falling back to current UTC time.")
             current_dt = datetime.now(timezone.utc)
     else:
         current_dt = datetime.now(timezone.utc)
@@ -428,11 +445,11 @@ def apply_setup_mode(env: WaidBoot, skip_tokens: list[str]) -> int:
         )
         return env.waid_exit.CONFIG_FAIL
     
-    # Ensure we never touch shared ERA5 data even if data_dir points to root 'data' or contains 'era5'
-    era5_dir = (
-        data_dir / "era5"
-        if (data_dir / "era5").exists()
-        else (data_dir.parent / "era5" if data_dir.name in PROFILE_DIRS and (data_dir.parent / "era5").exists() else data_dir / "era5")
+    # Ensure we never touch shared EXSRC data even if data_dir points to root 'data' or contains 'om'
+    exsrc_dir = (
+        data_dir / "om"
+        if (data_dir / "om").exists()
+        else (data_dir.parent / "om" if data_dir.name in PROFILE_DIRS and (data_dir.parent / "om").exists() else data_dir / "om")
     )
     backup_dir = data_dir / "backups"
     backup_dir.mkdir(parents=True, exist_ok=True)
@@ -441,11 +458,11 @@ def apply_setup_mode(env: WaidBoot, skip_tokens: list[str]) -> int:
     if setup_mode == 2:
         logger.warning(
             f"--- PROFILE RESET (Mode 2): Resetting active profile '{data_dir.name}' "
-            f"at '{data_dir}' (backup will be saved; shared ERA5 at '{era5_dir}' "
+            f"at '{data_dir}' (backup will be saved; shared EXSRC at '{exsrc_dir}' "
             f"and sibling profiles are untouched) ---"
         )
         backup_name = backup_dir / f"backup_hard_reset_{timestamp_str}"
-        logger.info(f"Creating backup archive (excluding backups and era5) at {backup_name}.zip ...")
+        logger.info(f"Creating backup archive (excluding backups and om) at {backup_name}.zip ...")
         _create_archive_excluding(data_dir, backup_name, PRESERVED_DATA_DIRS)
 
         for item in data_dir.iterdir():
@@ -461,7 +478,7 @@ def apply_setup_mode(env: WaidBoot, skip_tokens: list[str]) -> int:
     elif setup_mode == 1:
         logger.info(
             f"--- SOFT RESET (Mode 1): Resetting DB & ML artifacts in '{data_dir}' "
-            f"(preserving raw data, other profiles, and ERA5) ---"
+            f"(preserving raw data, other profiles, and EXSRC) ---"
         )
         backup_name = backup_dir / f"backup_soft_reset_{timestamp_str}"
         logger.info(f"Creating lightweight backup at {backup_name} ...")
@@ -469,7 +486,7 @@ def apply_setup_mode(env: WaidBoot, skip_tokens: list[str]) -> int:
         curr_backup_sub.mkdir(exist_ok=True)
 
         for item in data_dir.iterdir():
-            # Strictly guard against touching sibling profiles or ERA5/backups
+            # Strictly guard against touching sibling profiles or EXSRC/backups
             if item.name in PRESERVED_DATA_DIRS or (
                 item.is_dir() and item.name in PROFILE_DIRS and item != data_dir
             ):
@@ -534,8 +551,72 @@ def _derive_period_from_retro_now(retro_now: str) -> str | None:
         dt = datetime.strptime(str(retro_now).strip(), "%Y-%m-%d %H:%M:%S")
         return dt.strftime("%Y-%m")
     except ValueError:
-        logger.warning(f"Unable to parse --retro-now ('{retro_now}') to derive YYYY-MM period.")
+        logger.warning(f"Unable to parse WAID_RETRO_NOW ('{retro_now}') to derive YYYY-MM period.")
         return None
+
+
+def _run_gap_inspection(
+    env: WaidBoot,
+    period: str | None,
+    extra_args: list[str],
+) -> tuple[int, str]:
+    """
+    @brief Invokes waid_gaps.py in read-only inspection/visualization mode.
+    @param env WaidBoot configuration instance.
+    @param period Optional YYYY-MM period filter.
+    @param extra_args Additional CLI arguments forwarded to waid_gaps.py.
+    @return Tuple of (return_code, summary_detail).
+    """
+    gaps_script = Path(env.pipeline_dir) / "waid_gaps.py"
+    if not gaps_script.exists():
+        gaps_script = Path(env.waid_source_dir) / "src" / "waid_gaps.py"
+
+    if not gaps_script.exists():
+        logger.error(f"Gap inspection script not found: {gaps_script}")
+        return env.waid_exit.CONFIG_FAIL, "GAP inspection script not found"
+
+    cmd = [sys.executable, str(gaps_script), *extra_args]
+    if period and "--period" not in cmd:
+        cmd.extend(["--period", period])
+
+    logger.info(f"[GAP] Launching read-only gap inspection: {' '.join(cmd)}")
+    proc_env = os.environ.copy()
+    root_str = str(env.waid_source_dir)
+    proc_env["WAID_SOURCE"] = root_str
+    existing_pp = proc_env.get("PYTHONPATH", "")
+    if root_str not in existing_pp.split(os.pathsep):
+        proc_env["PYTHONPATH"] = (
+            f"{root_str}{os.pathsep}{existing_pp}" if existing_pp else root_str
+        )
+
+    result = subprocess.run(
+        cmd,
+        cwd=env.waid_source_dir,
+        env=proc_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    combined_output = "\n".join(filter(None, [result.stdout, result.stderr]))
+    if combined_output:
+        sys.stdout.write(combined_output + ("\n" if not combined_output.endswith("\n") else ""))
+        sys.stdout.flush()
+
+    if result.returncode != 0:
+        return result.returncode, f"GAP inspection terminated with code {result.returncode}"
+
+    match = re.search(r"(\d+)\s+gap\(s\)\s+found", combined_output, re.IGNORECASE)
+    if match:
+        count = int(match.group(1))
+        if count == 0:
+            return result.returncode, "GAP inspection completed (read-only): 0 gaps found"
+        return result.returncode, f"GAP inspection completed (read-only): {count} gap(s) found"
+
+    if combined_output.strip().endswith("[]"):
+        return result.returncode, "GAP inspection completed (read-only): 0 gaps found"
+
+    return result.returncode, "GAP inspection completed (read-only)"
 
 
 # ==============================================================================
@@ -549,16 +630,12 @@ def waid_01_1_ingest_mock(runner: PipelineRunner, args: list) -> int:
     @param args List of additional command-line arguments.
     @return Process return code integer.
     """
-    cmd_args = list(args)
-    if runner.retro_now and "--retro-now" not in cmd_args:
-        cmd_args.extend(["--retro-now", runner.retro_now])
-
     return runner.run_command(
-        ["python", str(runner.env.pipeline_dir / "waid_01_1_ingest_mock.py"), *cmd_args]
+        ["python", str(runner.env.pipeline_dir / "waid_01_1_ingest_mock.py"), *args]
     )
 
 
-def waid_01_1_ingest_ecowitt(runner: PipelineRunner, args: list) -> int:
+def waid_01_1_ingest_station(runner: PipelineRunner, args: list) -> int:
     """
     @brief Ingests raw observation records from Station API/sources.
     @param runner PipelineRunner instance to execute commands.
@@ -570,27 +647,27 @@ def waid_01_1_ingest_ecowitt(runner: PipelineRunner, args: list) -> int:
     )
 
 
-def waid_01_2_ingest_era5(runner: PipelineRunner, args: list) -> int:
+def waid_01_2_ingest_exsrc(runner: PipelineRunner, args: list) -> int:
     """
-    @brief Ingests ERA5-Land reanalysis weather data.
+    @brief Ingests external source (EXSRC) weather data.
     @param runner PipelineRunner instance to execute commands.
     @param args List of additional command-line arguments.
     @return Process return code integer.
     """
     return runner.run_command(
-        ["python", str(runner.env.pipeline_dir / "waid_01_2_ingest_era5.py"), *args]
+        ["python", str(runner.env.pipeline_dir / "waid_01_2_ingest_om.py"), *args]
     )
 
 
-def waid_01_3_profile_era5(runner: PipelineRunner, args: list) -> int:
+def waid_01_3_profile_exsrc(runner: PipelineRunner, args: list) -> int:
     """
-    @brief Profiles ERA5-Land datasets for quality and metric thresholds.
+    @brief Profiles EXSRC datasets for quality and metric thresholds.
     @param runner PipelineRunner instance to execute commands.
     @param args List of additional command-line arguments.
     @return Process return code integer.
     """
     return runner.run_command(
-        ["python", str(runner.env.pipeline_dir / "waid_01_3_profile_era5.py"), *args]
+        ["python", str(runner.env.pipeline_dir / "waid_01_3_profile_om.py"), *args]
     )
 
 
@@ -630,33 +707,33 @@ def waid_02_3_dbt_staging_station(runner: PipelineRunner, args: list) -> int:
     )
     
 
-def waid_02_4_sync_era5(runner: PipelineRunner, args: list) -> int:
+def waid_02_4_sync_exsrc(runner: PipelineRunner, args: list) -> int:
     """
-    @brief Synchronizes ERA5 observations into staging storage.
+    @brief Synchronizes EXSRC observations into staging storage.
     @param runner PipelineRunner instance to execute commands.
     @param args List of additional command-line arguments.
     @return Process return code integer.
     """
     return runner.run_command(
-        ["python", str(runner.env.pipeline_dir / "waid_02_4_sync_era5.py"), *args]
+        ["python", str(runner.env.pipeline_dir / "waid_02_4_sync_om.py"), *args]
     )
 
 
-def waid_02_5_dbt_staging_era5(runner: PipelineRunner, args: list) -> int:
+def waid_02_5_dbt_staging_exsrc(runner: PipelineRunner, args: list) -> int:
     """
-    @brief Executes and tests dbt staging models for ERA5.
+    @brief Executes and tests dbt staging models for EXSRC.
     @param runner PipelineRunner instance to execute commands.
     @param args List of additional command-line arguments.
     @return Process return code integer.
     """
     return runner.run_command(
-        ["python", str(runner.env.pipeline_dir / "waid_02_5_dbt_staging_era5.py"), *args]
+        ["python", str(runner.env.pipeline_dir / "waid_02_5_dbt_staging_om.py"), *args]
     )
 
 
 def waid_03_1_match_datasets(runner: PipelineRunner, args: list) -> int:
     """
-    @brief Matches and aligns station observations with ERA5 grid data.
+    @brief Matches and aligns station observations with EXSRC grid data.
     @param runner PipelineRunner instance to execute commands.
     @param args List of additional command-line arguments.
     @return Process return code integer.
@@ -772,9 +849,6 @@ def waid_06_1_inference_forecast(runner: PipelineRunner, args: list) -> int:
         str(runner.env.pipeline_dir / "waid_06_1_inference_forecast.py"),
         *args,
     ]
-    if runner.retro_now and "--retro-now" not in cmd:
-        cmd.extend(["--retro-now", runner.retro_now])
-
     return runner.run_command(cmd)
 
 
@@ -814,9 +888,6 @@ def waid_06_4_inference_quality(runner: PipelineRunner, args: list) -> int:
         str(runner.env.pipeline_dir / "waid_06_4_inference_quality.py"),
         *args,
     ]
-    if runner.retro_now and "--retro-now" not in cmd:
-        cmd.extend(["--retro-now", runner.retro_now])
-
     return runner.run_command(cmd)
 
 
@@ -832,9 +903,6 @@ def waid_07_1_export_deploy_db(runner: PipelineRunner, args: list) -> int:
         str(runner.env.pipeline_dir / "waid_07_1_export_deploy_db.py"),
         *args,
     ]
-    if runner.retro_now and "--retro-now" not in cmd:
-        cmd.extend(["--retro-now", runner.retro_now])
-
     return runner.run_command(cmd)
 
 
@@ -864,6 +932,124 @@ def waid_08_2_doc_dbt_deploy(runner: PipelineRunner, args: list) -> int:
         str(runner.env.pipeline_dir / "waid_08_2_doc_dbt_deploy.py"),
     ]
     return runner.run_command(cmd)
+
+
+# ==============================================================================
+# MOCK DATA SERVER
+# ==============================================================================
+
+
+def _resolve_vstation_port_for_pid(env: WaidBoot) -> int | None:
+    """
+    @brief Resolves the configured virtual station port if available.
+    @param env WaidBoot configuration instance.
+    @return Integer TCP port or None if not configured or invalid.
+    """
+    port_raw = getattr(env, "vstation_port", None)
+    if port_raw is None:
+        return None
+    try:
+        return int(port_raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def _wait_for_vstation_ready(
+    env: WaidBoot,
+    timeout_sec: float = 10.0,
+    poll_interval_sec: float = 0.25,
+) -> bool:
+    """
+    @brief Waits until server.pid exists with a live PID and TCP port accepts connections.
+    @param env WaidBoot configuration instance.
+    @param timeout_sec Maximum wait time in seconds before timing out.
+    @param poll_interval_sec Polling interval in seconds between readiness checks.
+    @return True if the virtual station server is ready, False otherwise.
+    """
+    port = _resolve_vstation_port_for_pid(env)
+    if port is None:
+        return False
+
+    host = str(getattr(env, "vstation_host", None) or "127.0.0.2").strip()
+    pid_file = Path(f"/tmp/waid_mock_{port}") / "server.pid"
+    deadline = time.monotonic() + timeout_sec
+
+    while time.monotonic() < deadline:
+        if pid_file.exists():
+            try:
+                pid = int(pid_file.read_text(encoding="utf-8").strip())
+                os.kill(pid, 0)
+                with socket.create_connection((host, port), timeout=0.5):
+                    logger.debug(
+                        f"[VSTATION] Mock server ready (PID={pid}) on {host}:{port}"
+                    )
+                    return True
+            except (ValueError, ProcessLookupError, PermissionError, OSError):
+                pass
+        time.sleep(poll_interval_sec)
+
+    logger.warning(
+        f"[VSTATION] Timed out after {timeout_sec}s waiting for PID/port on {host}:{port}"
+    )
+    return False
+
+
+def _resolve_vstation_server_script(env: WaidBoot) -> Path:
+    """
+    @brief Resolves the virtual/mock station server script path.
+    @param env WaidBoot configuration instance.
+    @return Path to the mock station server script.
+    """
+    pipeline_dir = getattr(env, "pipeline_dir", None)
+    if pipeline_dir:
+        candidate = Path(pipeline_dir) / "waid_01_1_ingest_mock_server.py"
+        if candidate.exists():
+            return candidate
+    return Path(__file__).resolve().parent / "waid_01_1_ingest_mock_server.py"
+
+
+def _control_vstation_server(env: WaidBoot, action: str) -> None:
+    """
+    @brief Starts or stops the background virtual/mock station server via CLI.
+    @param env WaidBoot configuration instance.
+    @param action Control action to execute (e.g., "start", "stop").
+    @return None
+    """
+    if not env.vstation_enabled:
+        return
+
+    server_script = _resolve_vstation_server_script(env)
+    cmd = [sys.executable, str(server_script), action]
+
+    logger.info(f"[VSTATION] Executing '{action}' ({' '.join(cmd)})")
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        if result.stdout:
+            for line in result.stdout.splitlines():
+                if line.strip():
+                    logger.debug(f"[VSTATION {action.upper()}] {line.strip()}")
+        if result.stderr:
+            for line in result.stderr.splitlines():
+                if line.strip():
+                    logger.debug(f"[VSTATION {action.upper()} ERR] {line.strip()}")
+
+        if result.returncode != 0:
+            logger.warning(
+                f"[VSTATION] '{action}' exited with status {result.returncode}"
+            )
+            return
+
+        if action == "start":
+            _wait_for_vstation_ready(env)
+    except Exception as exc:
+        logger.warning(f"[VSTATION] Failed to execute '{action}': {exc}")
 
 
 # ==============================================================================
@@ -945,10 +1131,76 @@ def run_step_sequence(
     return code
 
 
+def _run_retroactive_execution(
+    env: WaidBoot,
+    period: str | None,
+    extra_args: list[str],
+) -> tuple[int, str]:
+    """
+    @brief Invokes waid_retroactive.py in retroactive mode forwarding period and range flags.
+    @param env WaidBoot configuration instance.
+    @param period Optional YYYY-MM period filter.
+    @param extra_args Additional CLI arguments forwarded to waid_retroactive.py.
+    @return Tuple of (return_code, summary_detail).
+    """
+    retro_script = Path(env.pipeline_dir) / "waid_retroactive.py"
+    if not retro_script.exists():
+        retro_script = Path(env.waid_source_dir) / "src" / "waid_retroactive.py"
+
+    if not retro_script.exists():
+        logger.error(f"Retroactive script not found: {retro_script}")
+        return env.waid_exit.CONFIG_FAIL, "Retroactive script not found"
+
+    cmd = [sys.executable, str(retro_script), "--retroactive", *extra_args]
+    if period and "--period" not in cmd:
+        cmd.extend(["--period", period])
+
+    logger.info(f"[RETROACTIVE] Launching retroactive run: {' '.join(cmd)}")
+    proc_env = os.environ.copy()
+    root_str = str(env.waid_source_dir)
+    proc_env["WAID_SOURCE"] = root_str
+    existing_pp = proc_env.get("PYTHONPATH", "")
+    if root_str not in existing_pp.split(os.pathsep):
+        proc_env["PYTHONPATH"] = (
+            f"{root_str}{os.pathsep}{existing_pp}" if existing_pp else root_str
+        )
+
+    result = subprocess.run(
+        cmd,
+        cwd=env.waid_source_dir,
+        env=proc_env,
+        check=False,
+    )
+
+    if result.returncode != 0:
+        return result.returncode, f"Retroactive run terminated with code {result.returncode}"
+
+    return result.returncode, "Retroactive run completed"
+
+
+def _parse_range_timestamp(value: str, flag_name: str, parser: argparse.ArgumentParser) -> datetime:
+    """
+    @brief Parses a range timestamp supporting 'YYYY-MM-DD HH:MM:SS' or 'YYYY-MM-DD'.
+    @param value Raw CLI timestamp string.
+    @param flag_name Flag name for clear usage error reporting.
+    @param parser Active ArgumentParser instance to trigger usage errors.
+    @return Parsed naive datetime instance.
+    """
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(value.strip(), fmt)
+        except ValueError:
+            continue
+    parser.error(
+        f"invalid {flag_name} value '{value}': expected 'YYYY-MM-DD HH:MM:SS' or 'YYYY-MM-DD'"
+    )
+
+
 def parse_and_validate_arguments():
     """
     @brief Parses and validates command-line arguments for the WAID orchestrator.
-    @return Tuple containing parsed namespace arguments and extra passthrough arguments list.
+    @return Tuple containing parsed namespace arguments, extra passthrough arguments list,
+            and optional WAID_RETRO_NOW string from environment.
     """
     parser = argparse.ArgumentParser(description="WAID Pipeline Orchestrator")
     parser.add_argument(
@@ -969,12 +1221,6 @@ def parse_and_validate_arguments():
         help="Skip data ingestion and profiling stages (01_1, 01_2, 01_3)",
     )
     parser.add_argument(
-        "--retro-now",
-        type=str,
-        default=None,
-        help="Simulated current timestamp for retroactive execution (YYYY-MM-DD HH:MM:SS)",
-    )
-    parser.add_argument(
         "--start-from",
         type=str,
         default=None,
@@ -984,39 +1230,77 @@ def parse_and_validate_arguments():
         "--period",
         type=str,
         default=None,
-        help="Target period YYYY-MM for incremental/retroactive run mode (derived from --retro-now or current month if omitted)",
+        help="Target period YYYY-MM for incremental/retroactive run mode (derived from WAID_RETRO_NOW or current month if omitted)",
     )
     parser.add_argument(
         "--begin-period",
         type=str,
         default=None,
-        help="Start period YYYY-MM for backfill mode",
+        help="Start period ('YYYY-MM' for backfill, 'YYYY-MM-DD HH:MM:SS' or 'YYYY-MM-DD' for retroactive/gap)",
     )
     parser.add_argument(
         "--end-period",
         type=str,
         default=None,
-        help="End period YYYY-MM for backfill mode",
+        help="End period ('YYYY-MM' for backfill, 'YYYY-MM-DD HH:MM:SS' or 'YYYY-MM-DD' for retroactive/gap)",
     )
 
-    parsed_args, extra_passthrough_args = parser.parse_known_args()
+    prelim_args, _ = parser.parse_known_args()
+    if prelim_args.run_mode in ("gap", "retroactive"):
+        parsed_args, extra_passthrough_args = parser.parse_known_args()
+    else:
+        parsed_args = parser.parse_args()
+        extra_passthrough_args = []
 
-    period_pattern = re.compile(r"^\d{4}-\d{2}$")
+    env_retro_now = _get_env_retro_now()
+    month_pattern = re.compile(r"^\d{4}-\d{2}$")
 
-    if parsed_args.period and not period_pattern.match(parsed_args.period):
-        logger.warning(f"Provided --period '{parsed_args.period}' does not match YYYY-MM format.")
+    if parsed_args.period and not month_pattern.match(parsed_args.period):
+        parser.error(f"invalid --period value '{parsed_args.period}': expected YYYY-MM format")
 
-    if not parsed_args.period and parsed_args.retro_now:
-        derived_period = _derive_period_from_retro_now(parsed_args.retro_now)
+    has_begin = parsed_args.begin_period is not None
+    has_end = parsed_args.end_period is not None
+
+    if has_begin != has_end:
+        parser.error("--begin-period and --end-period must be specified together")
+
+    if has_begin and has_end:
+        if parsed_args.run_mode == "backfill":
+            if not month_pattern.match(parsed_args.begin_period):
+                parser.error(
+                    f"invalid --begin-period value '{parsed_args.begin_period}' for backfill: expected YYYY-MM"
+                )
+            if not month_pattern.match(parsed_args.end_period):
+                parser.error(
+                    f"invalid --end-period value '{parsed_args.end_period}' for backfill: expected YYYY-MM"
+                )
+            if parsed_args.begin_period > parsed_args.end_period:
+                parser.error(
+                    f"--begin-period ({parsed_args.begin_period}) must not be after --end-period ({parsed_args.end_period})"
+                )
+        elif parsed_args.run_mode in ("gap", "retroactive"):
+            begin_dt = _parse_range_timestamp(parsed_args.begin_period, "--begin-period", parser)
+            end_dt = _parse_range_timestamp(parsed_args.end_period, "--end-period", parser)
+            if begin_dt > end_dt:
+                parser.error(
+                    f"--begin-period ({parsed_args.begin_period}) must not be after --end-period ({parsed_args.end_period})"
+                )
+        else:
+            parser.error(
+                f"--begin-period/--end-period are not valid with --run-mode '{parsed_args.run_mode}'"
+            )
+
+    if not parsed_args.period and env_retro_now:
+        derived_period = _derive_period_from_retro_now(env_retro_now)
         if derived_period:
             parsed_args.period = derived_period
 
-    if not parsed_args.period and parsed_args.run_mode in ("incremental", "retroactive"):
+    if not parsed_args.period and parsed_args.run_mode == "incremental":
         parsed_args.period = datetime.now(timezone.utc).strftime("%Y-%m")
 
     parsed_args.is_standalone = parsed_args.period is None
 
-    return parsed_args, extra_passthrough_args
+    return parsed_args, extra_passthrough_args, env_retro_now
 
 
 def main() -> int:
@@ -1024,11 +1308,11 @@ def main() -> int:
     @brief Main orchestrator execution entry point.
     @return System exit code integer.
     """
-    parsed_args, extra_passthrough_args = parse_and_validate_arguments()
+    parsed_args, extra_passthrough_args, env_retro_now = parse_and_validate_arguments()
 
     env = WaidBoot()
-    runner = PipelineRunner(env, retro_now=parsed_args.retro_now)
-    regime = resolve_pipeline_regime(parsed_args.run_mode, parsed_args.retro_now)
+    runner = PipelineRunner(env, retro_now=env_retro_now)
+    regime = resolve_pipeline_regime(parsed_args.run_mode, env_retro_now)
     skip_tokens = list(parsed_args.skip or [])
     if parsed_args.skip_ingestion:
         skip_tokens.append("01")
@@ -1048,13 +1332,51 @@ def main() -> int:
         )
         logger.info("=" * 90)
         logger.info(marker_pipeline_start("GAP"))
-        logger.warning(
-            "GAP regime is not yet implemented in orchestrator; no gap-repair stages executed."
-        )
+
+        gap_args = list(extra_passthrough_args)
+        if parsed_args.begin_period and "--begin-period" not in gap_args:
+            gap_args.extend(["--begin-period", parsed_args.begin_period])
+        if parsed_args.end_period and "--end-period" not in gap_args:
+            gap_args.extend(["--end-period", parsed_args.end_period])
+
+        gap_code, gap_detail = _run_gap_inspection(env, parsed_args.period, gap_args)
+        if gap_code == env.waid_exit.SUCCESS:
+            return log_final_pipeline_status(
+                FINAL_STATUS_SUCCEEDED,
+                gap_code,
+                detail=gap_detail,
+            )
         return log_final_pipeline_status(
-            FINAL_STATUS_IDLE,
-            env.waid_exit.SUCCESS,
-            detail="GAP workflow not yet implemented",
+            FINAL_STATUS_FAILED,
+            gap_code,
+            detail=gap_detail,
+        )
+        
+    if regime == "RETROACTIVE":
+        logger.info("=" * 90)
+        logger.info(
+            f">>> NEW WAID PIPELINE CYCLE STARTED | Regime: {regime} | Period: {parsed_args.period or 'N/A'} <<<"
+        )
+        logger.info("=" * 90)
+        logger.info(marker_pipeline_start("RETROACTIVE"))
+
+        retro_args = list(extra_passthrough_args)
+        if parsed_args.begin_period and "--begin-period" not in retro_args:
+            retro_args.extend(["--begin-period", parsed_args.begin_period])
+        if parsed_args.end_period and "--end-period" not in retro_args:
+            retro_args.extend(["--end-period", parsed_args.end_period])
+
+        retro_code, retro_detail = _run_retroactive_execution(env, parsed_args.period, retro_args)
+        if retro_code == env.waid_exit.SUCCESS:
+            return log_final_pipeline_status(
+                FINAL_STATUS_SUCCEEDED,
+                retro_code,
+                detail=retro_detail,
+            )
+        return log_final_pipeline_status(
+            FINAL_STATUS_FAILED,
+            retro_code,
+            detail=retro_detail,
         )
 
     setup_code = apply_setup_mode(env, skip_tokens)
@@ -1105,11 +1427,7 @@ def main() -> int:
     # PIPELINE MASTER SEQUENCE ASSEMBLY
     # ==============================================================================
 
-    master_ignores = [
-        #"waid_01_1_ingest_ecowitt",
-        #"waid_01",                     # Ignore Station and ERA5 ingestion
-        #"waid_01_2",
-    ]
+    master_ignores = []
     if master_ignores:
         logger.warning(f"Master sequence ignore list active. Stages to be skipped: {master_ignores}")
 
@@ -1119,13 +1437,12 @@ def main() -> int:
     # 1. Ingestion Stage
     if env.mock_mode:
         master_steps.append(waid_01_1_ingest_mock)
-        #master_steps.append(waid_01_1_ingest_ecowitt)
     else:
-        master_steps.append(waid_01_1_ingest_ecowitt)
+        master_steps.append(waid_01_1_ingest_station)
 
     master_steps.extend([
-        waid_01_2_ingest_era5,
-        waid_01_3_profile_era5,
+        waid_01_2_ingest_exsrc,
+        waid_01_3_profile_exsrc,
     ])
 
     # 2. Core Preparation & Transformation Stage
@@ -1133,8 +1450,8 @@ def main() -> int:
         waid_02_1_dbt_sync,
         waid_02_2_sync_station,
         waid_02_3_dbt_staging_station,
-        waid_02_4_sync_era5,
-        waid_02_5_dbt_staging_era5,
+        waid_02_4_sync_exsrc,
+        waid_02_5_dbt_staging_exsrc,
         waid_03_1_match_datasets,
         waid_03_2_dbt_matches_datasets,
         waid_03_3_dbt_matches_bias,
@@ -1157,7 +1474,7 @@ def main() -> int:
                 logger.warning("Standalone mode detected. Skipping ML inference checks.")
                 skip_ml_inference = False
             else:
-                skip_ml_inference = should_skip_ml_inference(env, retro_now=parsed_args.retro_now)
+                skip_ml_inference = should_skip_ml_inference(env, retro_now=env_retro_now)
 
             if not skip_ml_inference:
                 master_steps.extend([
@@ -1241,6 +1558,8 @@ def main() -> int:
     )
     logger.info("=" * 90)
 
+    _control_vstation_server(env, "start")
+    
     execution_args = list(extra_passthrough_args)
     if parsed_args.period:
         execution_args.extend(["--period", parsed_args.period])
@@ -1278,19 +1597,22 @@ def main() -> int:
             start_from=parsed_args.start_from,
         )
 
-    if code == runner.env.waid_exit.SUCCESS:
+    try:
+        if code == runner.env.waid_exit.SUCCESS:
+            return log_final_pipeline_status(
+                FINAL_STATUS_SUCCEEDED,
+                code,
+                detail=f"Regime {regime} completed",
+            )
+                        
+        status = FINAL_STATUS_TIMED_OUT if runner.timed_out else FINAL_STATUS_FAILED
         return log_final_pipeline_status(
-            FINAL_STATUS_SUCCEEDED,
+            status,
             code,
-            detail=f"Regime {regime} completed",
+            detail=f"Regime {regime} terminated with code {code}",
         )
-
-    status = FINAL_STATUS_TIMED_OUT if runner.timed_out else FINAL_STATUS_FAILED
-    return log_final_pipeline_status(
-        status,
-        code,
-        detail=f"Regime {regime} terminated with code {code}",
-    )
+    finally:
+        _control_vstation_server(env, "stop")
 
 
 if __name__ == "__main__":

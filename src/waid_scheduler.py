@@ -11,12 +11,11 @@
 
 import argparse
 import os
-import socket
 import sqlite3
 import subprocess
 import sys
-import time
 from datetime import datetime, timedelta, timezone
+import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -123,120 +122,6 @@ def ping_streamlit(env: WaidBoot, timeout: int = 15) -> None:
         logger.warning(f"[Keep-Alive] Streamlit ping failed: {exc}")
 
 
-def _resolve_vstation_port_for_pid(env: WaidBoot) -> int | None:
-    """
-    @brief Resolves the configured virtual station port if available.
-    @param env WaidBoot configuration instance.
-    @return Integer TCP port or None if not configured or invalid.
-    """
-    port_raw = getattr(env, "vstation_port", None)
-    if port_raw is None:
-        return None
-    try:
-        return int(port_raw)
-    except (TypeError, ValueError):
-        return None
-
-
-def _wait_for_vstation_ready(
-    env: WaidBoot,
-    timeout_sec: float = 10.0,
-    poll_interval_sec: float = 0.25,
-) -> bool:
-    """
-    @brief Waits until server.pid exists with a live PID and TCP port accepts connections.
-    @param env WaidBoot configuration instance.
-    @param timeout_sec Maximum wait time in seconds before timing out.
-    @param poll_interval_sec Polling interval in seconds between readiness checks.
-    @return True if the virtual station server is ready, False otherwise.
-    """
-    port = _resolve_vstation_port_for_pid(env)
-    if port is None:
-        return False
-
-    host = str(getattr(env, "vstation_host", None) or "127.0.0.2").strip()
-    pid_file = Path(f"/tmp/waid_mock_{port}") / "server.pid"
-    deadline = time.monotonic() + timeout_sec
-
-    while time.monotonic() < deadline:
-        if pid_file.exists():
-            try:
-                pid = int(pid_file.read_text(encoding="utf-8").strip())
-                os.kill(pid, 0)
-                with socket.create_connection((host, port), timeout=0.5):
-                    logger.debug(
-                        f"[VSTATION] Mock server ready (PID={pid}) on {host}:{port}"
-                    )
-                    return True
-            except (ValueError, ProcessLookupError, PermissionError, OSError):
-                pass
-        time.sleep(poll_interval_sec)
-
-    logger.warning(
-        f"[VSTATION] Timed out after {timeout_sec}s waiting for PID/port on {host}:{port}"
-    )
-    return False
-
-
-def _resolve_vstation_server_script(env: WaidBoot) -> Path:
-    """
-    @brief Resolves the virtual/mock station server script path.
-    @param env WaidBoot configuration instance.
-    @return Path to the mock station server script.
-    """
-    pipeline_dir = getattr(env, "pipeline_dir", None)
-    if pipeline_dir:
-        candidate = Path(pipeline_dir) / "waid_01_1_ingest_mock_server.py"
-        if candidate.exists():
-            return candidate
-    return Path(__file__).resolve().parent / "waid_01_1_ingest_mock_server.py"
-
-
-def _control_vstation_server(env: WaidBoot, action: str) -> None:
-    """
-    @brief Starts or stops the background virtual/mock station server via CLI.
-    @param env WaidBoot configuration instance.
-    @param action Control action to execute (e.g., "start", "stop").
-    @return None
-    """
-    #ALX if not (env.mock_mode or env.vstation_enabled):
-    if not env.vstation_enabled:
-        return
-
-    server_script = _resolve_vstation_server_script(env)
-    cmd = [sys.executable, str(server_script), action]
-
-    logger.info(f"[VSTATION] Executing '{action}' ({' '.join(cmd)})")
-    try:
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-        )
-        if result.stdout:
-            for line in result.stdout.splitlines():
-                if line.strip():
-                    logger.debug(f"[VSTATION {action.upper()}] {line.strip()}")
-        if result.stderr:
-            for line in result.stderr.splitlines():
-                if line.strip():
-                    logger.debug(f"[VSTATION {action.upper()} ERR] {line.strip()}")
-
-        if result.returncode != 0:
-            logger.warning(
-                f"[VSTATION] '{action}' exited with status {result.returncode}"
-            )
-            return
-
-        if action == "start":
-            _wait_for_vstation_ready(env)
-    except Exception as exc:
-        logger.warning(f"[VSTATION] Failed to execute '{action}': {exc}")
-
-
 def main() -> int:
     """
     @brief Main execution entry point for the continuous operational scheduler.
@@ -265,8 +150,6 @@ def main() -> int:
             ping_streamlit(env, 30)
 
             logger.info("Triggering scheduled incremental WAID pipeline run...")
-            _control_vstation_server(env, "start")
-            time.sleep(6)
 
             try:
                 code = run_pipeline(env, "incremental")
@@ -281,9 +164,7 @@ def main() -> int:
             except Exception as e:
                 logger.error(f"Critical error during pipeline execution: {e}")
                 return WaidExit.CRITICAL_FAIL
-            finally:
-                _control_vstation_server(env, "stop")
-
+            
             logger.info(
                 f"Sleeping for {interval_hours:.0f} hours until next execution..."
             )

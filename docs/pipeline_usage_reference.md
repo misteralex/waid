@@ -26,7 +26,10 @@ python src/waid_orchestrate.py --run-mode incremental
 python src/waid_orchestrate.py --run-mode backfill --begin-period 2026-01 --end-period 2026-03
 
 # Retroactive run at a simulated UTC timestamp
-python src/waid_orchestrate.py --run-mode retroactive --retro-now "2026-02-15 12:00:00"
+python src/waid_retroactive.py --retroactive --begin-period '2025-12-03 00:00:00' --end-period '2025-12-03 11:00:00'
+
+# Gap detection and recovery check
+python src/waid_orchestrate.py --run-mode gap --check station --begin-period '2026-10-01 00:00:00' --end-period '2026-10-20 12:00:00'
 
 # Resume from a specific stage prefix/name
 python src/waid_orchestrate.py --start-from 06_1

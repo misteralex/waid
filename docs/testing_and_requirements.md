@@ -21,10 +21,10 @@ The WAID Quality Assurance framework adheres to enterprise-grade software engine
 Derived from end-to-end system specifications and domain-specific meteorological constraints, the core functional requirements of the pipeline are structured as follows:
 
 ### FR-01: Asynchronous Ingestion & Multi-Source Synchronization
-* **Description:** The system must asynchronously ingest high-frequency local meteorological telemetry (edge sensors via HTTP/mock) and global reanalysis data (Copernicus ERA5 NetCDF), natively handling temporal latency offsets (e.g., a 5-day ERA5 delay) and fusing them into a unified, continuous UTC time-series dataset without gaps.
+* **Description:** The system must asynchronously ingest high-frequency local meteorological telemetry (edge sensors via HTTP/mock) and global reanalysis data (Copernicus EXSRC NetCDF), natively handling temporal latency offsets (e.g., a 5-day EXSRC delay) and fusing them into a unified, continuous UTC time-series dataset without gaps.
 * **Mapped Implementation Scripts:**
-`test_waid_01_1_ingest_ecowitt.py`, `test_waid_01_2_ingest_era5.py`,
-`test_waid_01_3_profile_era5.py`, `test_waid_02_1_dbt_sync.py`,
+`test_waid_01_1_ingest_ecowitt.py`, `test_waid_01_2_ingest_om.py`,
+`test_waid_01_3_profile_om.py`, `test_waid_02_1_dbt_sync.py`,
 `test_waid_02_2_sync_station.py`, `test_waid_03_1_match_datasets.py`
 
 ### FR-02: Physics-Informed Data Contracts & Guardrails
@@ -47,13 +47,13 @@ Derived from end-to-end system specifications and domain-specific meteorological
 | Test ID | Module / Component Name | Status | Implementation Script / Path |
 | :--- | :--- | :--- | :--- |
 | **T011** | Station Ingestion & Download | Implemented | `test_waid_01_1_download_station.py` |
-| **T012** | ERA5 NetCDF Download | Implemented | `test_waid_01_2_download_era5.py` |
-| **T013** | ERA5 NetCDF Profiling | Implemented | `test_waid_01_3_profile_era5.py` |
+| **T012** | EXSRC NetCDF Download | Implemented | `test_waid_01_2_download_om.py` |
+| **T013** | EXSRC NetCDF Profiling | Implemented | `test_waid_01_3_profile_om.py` |
 | **T021** | Database initialization and full dbt setup | Implemented | `test_waid_02_1_sync_dbt.py` |
 | **T022** | Station Temporal Synchronization | Implemented | `test_waid_02_2_sync_station.py` |
 | **T023** | Executes and tests dbt staging models for Station | Implemented | `test_waid_02_3_dbt_staging_station.py` |
 | **T024** | Station Statistics Synchronization | Planned | `test_waid_02_4_sync_station_statitics.py` |
-| **T025** | ERA5 Statistics Synchronization | Planned | `test_waid_02_5_sync_era5_statitics.py` |
+| **T025** | EXSRC Statistics Synchronization | Planned | `test_waid_02_5_sync_exsrc_statitics.py` |
 | **T031** | Multi-Source Dataset Matching | Implemented | `test_waid_03_1_match_datasets.py` |
 | **T032** | Runs and tests matched datasets in dbt | Implemented | `test_waid_03_2_dbt_matches_datasets.py` |
 | **T033** | Computes observation vs model bias metrics via dbt | Implemented | `est_waid_03_3_dbt_matches_bias.py` |
@@ -76,7 +76,7 @@ Derived from end-to-end system specifications and domain-specific meteorological
 | **T093** | Bias Analysis & Timestamp Debug Utilities | Implemented | `test_waid_03_3_debug_analyze_bias.py`, `test_waid_debug_timestamps.py` |
 | **T094** | Shared functions | Implemented | `test_waid_common.py` |
 | **M010** | Dedicated Station Station Mock Server | Pending / Roadmap | `waid/mock/waid_station_server.py` |
-| **M020** | ERA5 NetCDF Streamer Provider | Pending / Roadmap | `waid/mock/waid_era5_provider.py` |
+| **M020** | EXSRC NetCDF Streamer Provider | Pending / Roadmap | `waid/mock/waid_exsrc_provider.py` |
 | **M030** | Scenario & Anomaly Generator | Pending / Roadmap | `waid/mock/waid_scenario_generator.py` |
 
 ---
@@ -90,13 +90,13 @@ Derived from end-to-end system specifications and domain-specific meteorological
   - @return bool: Assertion status for raw Station payload extraction.
   - Description: Validates asynchronous fetching of high-frequency local sensor JSON payloads, handling network timeouts and verifying UTC timestamp formatting.
 
-* T012 | test_waid_01_2_download_era5.py
+* T012 | test_waid_01_2_download_om.py
   - @param mock_cds_client: Mocked Copernicus CDS client.
   - @return bool: Assertion status for NetCDF file download integrity.
-  - Description: Tests global reanalysis data retrieval and NetCDF extraction while handling the ~5-day ERA5 publishing delay.
+  - Description: Tests global reanalysis data retrieval and NetCDF extraction while handling the ~5-day EXSRC publishing delay.
 
-* T013 | test_waid_01_3_profile_era5.py
-  - @param sample_netcdf_path: Path to sample ERA5 NetCDF test fixture.
+* T013 | test_waid_01_3_profile_om.py
+  - @param sample_netcdf_path: Path to sample EXSRC NetCDF test fixture.
   - @return bool: Assertion status for spatial and temporal profiling.
   - Description: Analyzes grid boundaries, spatial bounding boxes, and temporal resolution profiles of reanalysis datasets.
 
@@ -120,14 +120,14 @@ Derived from end-to-end system specifications and domain-specific meteorological
   - @return bool: Assertion status for statistical boundary calculations.
   - Description: Tests periodic computation of empirical hardware resolution limits, deadbands, and moving statistical baselines for Station telemetry.
 
-* T025 | test_waid_02_5_sync_era5_statitics.py (Planned)
-  - @param era5_history_df: Historical ERA5 reanalysis DataFrame.
+* T025 | test_waid_02_5_sync_exsrc_statitics.py (Planned)
+  - @param exsrc_history_df: Historical EXSRC reanalysis DataFrame.
   - @return bool: Assertion status for reanalysis distributional stats.
-  - Description: Computes long-term statistical metrics, percentile distributions, and climatological normals for ERA5 grid cells.
+  - Description: Computes long-term statistical metrics, percentile distributions, and climatological normals for EXSRC grid cells.
 
 * T031 | test_waid_03_1_match_datasets.py
   - @param station_ts_df: High-frequency local time series.
-  - @param era5_ts_df: Low-frequency reanalysis time series.
+  - @param exsrc_ts_df: Low-frequency reanalysis time series.
   - @return bool: Assertion status for seamless multi-source fusion.
   - Description: Fuses local telemetry with delayed reanalysis grids into a continuous UTC dataset without temporal gaps.
 
@@ -138,7 +138,7 @@ Derived from end-to-end system specifications and domain-specific meteorological
 * T032 | test_waid_03_2_dbt_matches_datasets.py
   - @param matched_model_results: Output from combined dataset dbt models.
   - @return bool: Assertion status for relational join integrity.
-  - Description: Tests dbt models responsible for aligning station observations directly against spatially nearest ERA5 grid points.
+  - Description: Tests dbt models responsible for aligning station observations directly against spatially nearest EXSRC grid points.
 
 * T033 | test_waid_03_3_dbt_matches_bias.py
   - @param bias_metrics_df: Calculated residual metrics DataFrame.
@@ -255,10 +255,10 @@ Derived from end-to-end system specifications and domain-specific meteorological
   - @return HTTPServer: Running local HTTP server instance.
   - Description: Dedicated local mock server simulating live Station station HTTP pushes for edge testing without external network dependencies.
 
-* M020 | waid/mock/waid_era5_provider.py (Pending / Roadmap)
+* M020 | waid/mock/waid_exsrc_provider.py (Pending / Roadmap)
   - @param netcdf_template: Synthetic NetCDF template dataset.
   - @return Streamer: Mock NetCDF streamer interface.
-  - Description: Simulates Copernicus CDS API behavior by streaming synthetic ERA5 NetCDF chunks with configurable latency.
+  - Description: Simulates Copernicus CDS API behavior by streaming synthetic EXSRC NetCDF chunks with configurable latency.
 
 * M030 | waid/mock/waid_scenario_generator.py (Pending / Roadmap)
   - @param scenario_type: String identifier for anomaly type (e.g., sensor_drift, spike, outage).
@@ -269,10 +269,10 @@ Derived from end-to-end system specifications and domain-specific meteorological
 
 ## 5. Integration & Functional Test Suite
 
-1. Ingestion & Temporal Alignment Test (Station + ERA5) [T011 - T031]
+1. Ingestion & Temporal Alignment Test (Station + EXSRC) [T011 - T031]
    - Description: Validates multi-source asynchronous data ingestion from high-frequency local telemetry 
-     (Station) and global reanalysis grids (Copernicus ERA5 NetCDF). Verifies proper temporal alignment 
-     and zero-gap continuous UTC time-series generation despite the inherent ~5-day ERA5 publishing delay.
+     (Station) and global reanalysis grids (Copernicus EXSRC NetCDF). Verifies proper temporal alignment 
+     and zero-gap continuous UTC time-series generation despite the inherent ~5-day EXSRC publishing delay.
    - Mapped Test IDs: T011, T012, T013, T021, T022, T023, T031
 
 2. Scenario Override & Hierarchical Fallback Test [M010 - M030]
@@ -341,7 +341,7 @@ Derived from end-to-end system specifications and domain-specific meteorological
 To ensure open-source maintainability, contribution readiness, and production-grade reliability, the WAID testing framework is structured across seven core QA pillars:
 
 1. **Unit Tests:** Granular validation of core individual functions (e.g., mathematical formulas, tensor shapes, and parsing routines).
-2. **Integration Tests:** Verification of interactions between major components (e.g., Station/ERA5 ingestion matching, dbt analytical models, and SQLite/Supabase synchronization).
+2. **Integration Tests:** Verification of interactions between major components (e.g., Station/EXSRC ingestion matching, dbt analytical models, and SQLite/Supabase synchronization).
 3. **End-to-End (E2E) Tests:** Simulation of critical user workflows from raw data ingestion and ML nowcasting down to the live Streamlit dashboard updates.
 4. **Regression Tests:** Persistent test cases mapped to identified bugs and previously implemented features to prevent backsliding.
 5. **Automated CI/CD Execution:** Continuous integration pipelines triggering fast unit/guardrail checks on pull requests and full integration suites on scheduled merges.

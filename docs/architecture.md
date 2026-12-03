@@ -12,9 +12,9 @@ WAID ARCHITECTURE
        v
 Input data
        |
-       +-- Station telemetry
+       +-- Station telemetry (Station)
        |
-       +-- ERA5 / satellite
+       +-- External Source (EXSRC) / satellite
        |
        +-- Solar physics signal
        |   +-- Timestamp
@@ -52,14 +52,14 @@ Analytics
        +-- Error Analysis
            +-- MAE
            +-- Bias
-           +-- Sensor Drift vs ERA5
+           +-- Sensor Drift vs EXSRC
 ```
 
 ## Why the Future of Weather Forecasting Isn't in the Cloud: Lessons from the WAID Project
 
 **Introduction: The Microclimate Gap**
 
-Global weather models, such as the **ERA5** reanalysis dataset, provide an indispensable foundation for modern atmospheric science. However, from an engineering perspective, these high-level models frequently struggle with the "microclimate gap." They operate at spatial resolutions that inherently fail to capture the hyper-local environmental nuances of a specific backyard or a complex urban canyon. When the objective is precise, immediate forecasting, relying solely on massive, centralized global datasets results in a disconnect between macroscopic atmospheric trends and the ground truth of localized telemetry.
+Global weather models, such as the **EXSRC** reanalysis dataset, provide an indispensable foundation for modern atmospheric science. However, from an engineering perspective, these high-level models frequently struggle with the "microclimate gap." They operate at spatial resolutions that inherently fail to capture the hyper-local environmental nuances of a specific backyard or a complex urban canyon. When the objective is precise, immediate forecasting, relying solely on massive, centralized global datasets results in a disconnect between macroscopic atmospheric trends and the ground truth of localized telemetry.
 
 **WAID** project was architected as a solution to bridge this gap. Functioning as an edge-native data engineering framework, WAID reconciles high-level satellite and reanalysis data with real-time telemetry from local weather stations (**Ecowitt**). This approach shifts the focus from broad simulations to high-fidelity, localized "nowcasting."
 
@@ -110,7 +110,7 @@ This loop follows a precise sequence: Observation ➔ Inference ➔ Forecast ➔
 * **Mean Absolute Error (MAE)**: Quantifying prediction accuracy over time.
 * **Historical Bias**: Detecting consistent over- or under-prediction of variables.
 * **Sensor Drift**: Identifying potential hardware degradation at the station level.
-* **ERA5 Baselines**: Benchmarking edge performance against global model standards to validate the "edge-native" value proposition.
+* **EXSRC Baselines**: Benchmarking edge performance against global model standards to validate the "edge-native" value proposition.
 
 ## Decoupling for Reliability and Scale
 
@@ -124,16 +124,24 @@ This decoupling ensures that the public-facing Streamlit dashboard remains high-
 
 ### Key Data Engineering & Architectural Insights Behind the Platform
 
+- **Provider-Agnostic Data Contracts (`station` & `EXSRC`)**:
+  Decouples physical data sources from downstream modeling via two standardized contracts: `station` for localized on-site telemetry (with native compatibility for universal weather station ecosystems including **WeeWX**) and `EXSRC` (*External Source*) for gridded, reanalysis, or satellite-derived baselines (such as **Open-Meteo** or **ERA5-Land**).
 - **Flexible Deployment Targets** (Multi-Environment Data Routing):
-  WAID supports 3 distinct deployment modes (`local`, `cloud`, `ARM Edge`).
+  WAID supports 3 distinct deployment modes (`local`, `cloud`, `ARM Edge`), seamlessly routing storage, execution, and dissemination across development hosts, cloud dashboards, and headless edge nodes.
 - **Hybrid Ingestion & Synchronization Pipeline**:
-  Dealing with heterogeneous temporal resolutions and sensor latency required a robust staging strategy — integrating automated NetCDF ingest (Copernicus CDS API) with local station CSV telemetry using UTC normalization and bounded interpolation.
+  Dealing with heterogeneous temporal resolutions and sensor latency requires a robust staging strategy—integrating automated **Open-Meteo** (`EXSRC`) API ingestion with local `station` telemetry using strict UTC normalization and bounded interpolation.
+- **Historical Continuity, Backfill & Gap Diagnostics**:
+  Ensures data integrity across intermittent edge connectivity through dedicated lifecycle tools: `waid_backfill.py` for initial setup and historical data recovery, `waid_gaps.py` for detecting and quantifying telemetry fragmentation, and `waid_retroactive.py` for reconstructing historical inference series.
+- **Simulation & Virtual Station (`vstation`) Modes**:
+  Enables zero-hardware evaluation, development, and stress-testing via two complementary modes: a **Simulation** mode driven by Open-Meteo feeds for offline/synthetic testing without live sources, and a real-time **Virtual Station (`vstation`)** mode that emulates a live weather station stream so users can evaluate WAID end-to-end without physical hardware.
 - **Edge-Optimized Orchestration**:
   Running heavy orchestration stacks on ARM hardware introduces unnecessary overhead. WAID solves this with a lean, native execution layer (`waid_orchestrate.py` and `waid_scheduler.py`) that supports both interactive/retroactive runs on host machines and autonomous, low-footprint operation on ARM edge nodes.
-- **Live Reconciled Inference & Metrics**:
-  Inference isn't just about outputting predictions; it's about tracking drift. The pipeline dynamically updates past forecasts with live incoming telemetry to continually benchmark MAE, historical bias, and sensor drift against ERA5 baselines.
-- **Isolated Data Products for Dissemination**:
-  To ensure high availability and mobile stability, operational outputs are extracted via an ETL pipeline to an isolated production database, serving a Streamlit dashboard with full responsive rendering.
+- **Station-Only Inference & `EXSRC` Benchmarking**:
+  ML predictions are generated **exclusively from local `station` observations** (and embedded deterministic solar physics) to preserve true microclimatic fidelity. Once live telemetry arrives, the pipeline reconciles past forecasts to track MAE, historical bias, and sensor drift—using `EXSRC` strictly as an external spatial/synoptic benchmark rather than an inference input.
+- **Multi-Year Climatological Priors & Physics Guardrails**:
+  Augments short-term local telemetry with 3-year historical climatological baselines (`Mean`, `IQR`, `P10` via Open-Meteo) alongside astronomical solar geometry and sensor-resolution deadband guardrails, preventing unphysical edge predictions without heavy model footprints.
+- **WAID Diagnostics & Isolated Dissemination**:
+  Operational outputs are extracted via an ETL pipeline to an isolated production database serving responsive **Streamlit** interfaces—including the **WAID Diagnostics** suite (`Trends`, `Metrics`, `Configurator`, `Pipeline Monitor`, and `System Logs`) for full end-to-end observability and mobile-friendly dissemination.
 
 ---
 
@@ -330,7 +338,7 @@ The `WAID_DB_SCHEMA_TARGET` variable dictates the logical PostgreSQL schema targ
 
 - **`draft`**: Used during local experiments, active development, and pipeline testing. Isolates unverified model outputs and data transformations from production tables.
 - **`prod`**: The operational production schema. Houses production model inferences, verified station readings (`ecowitt`), and computed drift metrics. Used by live dashboards to serve public weather AI forecasts.
-- **`retro`**: Dedicated to historical re-analysis, model backtesting, and retro-fitting algorithms against historical weather datasets (ERA5 / reanalysis data) without mutating live operational logs.
+- **`retro`**: Dedicated to historical re-analysis, model backtesting, and retro-fitting algorithms against historical weather datasets (EXSRC / reanalysis data) without mutating live operational logs.
 
 **2. Deployment Execution Mode (`WAID_DEPLOY_MODE`)**
 The `WAID_DEPLOY_MODE` variable determines the backend data source queried by the Streamlit application (`waid_08_1_viz_streamlit_app.py`).

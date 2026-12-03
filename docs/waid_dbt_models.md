@@ -4,7 +4,7 @@
 
 ## Active Table Registry
 
-> **Source Database:** `/home/alex/lab/waid-draft/data`
+> **Source Database:** `$WAID_SOURCE/data`
 
 - `[DB-Raw]` `station_records` *(Raw / External Source)*
 - `[DB-Raw]` `inference_forecast` *(Raw / External Source)*
@@ -15,8 +15,8 @@
 - `[DB-Raw]` `ml_model_registry` *(Raw / External Source)*
 - `[DB-Model]` `station_metadata` *(Generated/Managed by dbt)*
 - `[DB-Model]` `stg_station` *(Generated/Managed by dbt)*
-- `[DB-Raw]` `era5_records` *(Raw / External Source)*
-- `[DB-Model]` `stg_era5` *(Generated/Managed by dbt)*
+- `[DB-Raw]` `exsrc_records` *(Raw / External Source)*
+- `[DB-Model]` `stg_exsrc` *(Generated/Managed by dbt)*
 
 ---
 
@@ -59,7 +59,7 @@
 | **piezo_monthly_rain_mm** | `REAL` | NO | - | NO |
 | **piezo_yearly_rain_mm** | `REAL` | NO | - | NO |
 
-#### Table: `era5_records`
+#### Table: `exsrc_records`
 
 | Column | Type | NotNull | Default | PK |
 | :--- | :--- | :--- | :--- | :--- |
@@ -120,12 +120,12 @@
 | Column | Type | NotNull | Default | PK |
 | :--- | :--- | :--- | :--- | :--- |
 | **timestamp** | `TEXT` | NO | - | NO |
-| **temp_era5** | `REAL` | NO | - | NO |
-| **pres_era5** | `REAL` | NO | - | NO |
-| **rh_era5** | `REAL` | NO | - | NO |
-| **wind_era5** | `REAL` | NO | - | NO |
-| **solar_era5** | `REAL` | NO | - | NO |
-| **rain_era5** | `REAL` | NO | - | NO |
+| **temp_exsrc** | `REAL` | NO | - | NO |
+| **pres_exsrc** | `REAL` | NO | - | NO |
+| **rh_exsrc** | `REAL` | NO | - | NO |
+| **wind_exsrc** | `REAL` | NO | - | NO |
+| **solar_exsrc** | `REAL` | NO | - | NO |
+| **rain_exsrc** | `REAL` | NO | - | NO |
 | **temp_stn** | `REAL` | NO | - | NO |
 | **pres_stn** | `REAL` | NO | - | NO |
 | **rh_stn** | `REAL` | NO | - | NO |
@@ -173,28 +173,28 @@
 ### Model: `int_matches_bias`
 
 **Schema:** `main`  
-**Description:** Calculated operational bias between a Weather Station telemetry and ERA5 baseline.
+**Description:** Calculated operational bias between a Weather Station telemetry and EXSRC baseline.
 
 | Column | Data Type | Description |
 | :--- | :--- | :--- |
 | **timestamp** | `TEXT` | Hourly ISO timestamp (UTC) |
 | **station_temp** | `UNKNOWN` |  |
-| **era5_temp** | `UNKNOWN` |  |
-| **bias_temp** | `UNKNOWN` | Temperature bias (Station - ERA5) in °C |
+| **exsrc_temp** | `UNKNOWN` |  |
+| **bias_temp** | `UNKNOWN` | Temperature bias (Station - EXSRC) in °C |
 | **station_pres** | `UNKNOWN` |  |
-| **era5_pres** | `UNKNOWN` |  |
-| **bias_pres** | `UNKNOWN` | Pressure bias (Station - ERA5) in hPa |
+| **exsrc_pres** | `UNKNOWN` |  |
+| **bias_pres** | `UNKNOWN` | Pressure bias (Station - EXSRC) in hPa |
 | **station_rh** | `UNKNOWN` |  |
-| **era5_rh** | `UNKNOWN` |  |
+| **exsrc_rh** | `UNKNOWN` |  |
 | **bias_rh** | `UNKNOWN` |  |
 | **station_wind** | `UNKNOWN` |  |
-| **era5_wind** | `UNKNOWN` |  |
+| **exsrc_wind** | `UNKNOWN` |  |
 | **bias_wind** | `UNKNOWN` |  |
 | **station_solar** | `UNKNOWN` |  |
-| **era5_solar** | `UNKNOWN` |  |
+| **exsrc_solar** | `UNKNOWN` |  |
 | **bias_solar** | `UNKNOWN` |  |
 | **station_rain** | `UNKNOWN` |  |
-| **era5_rain** | `UNKNOWN` |  |
+| **exsrc_rain** | `UNKNOWN` |  |
 | **bias_rain** | `UNKNOWN` |  |
 | **bias_overflow_flag** | `UNKNOWN` |  |
 
@@ -227,7 +227,7 @@
 ### Model: `inference_quality`
 
 **Schema:** `main`  
-**Description:** Reconciliation model comparing predictions against actuals and ERA5 reanalysis.
+**Description:** Reconciliation model comparing predictions against actuals and EXSRC reanalysis.
 
 | Column | Data Type | Description |
 | :--- | :--- | :--- |
@@ -245,12 +245,12 @@
 | **actual_wind** | `REAL` |  |
 | **actual_solar** | `REAL` |  |
 | **actual_rain** | `REAL` |  |
-| **temp_era5** | `REAL` |  |
-| **pres_era5** | `REAL` |  |
-| **rh_era5** | `REAL` |  |
-| **wind_era5** | `REAL` |  |
-| **solar_era5** | `REAL` |  |
-| **rain_era5** | `REAL` |  |
+| **temp_exsrc** | `REAL` |  |
+| **pres_exsrc** | `REAL` |  |
+| **rh_exsrc** | `REAL` |  |
+| **wind_exsrc** | `REAL` |  |
+| **solar_exsrc** | `REAL` |  |
+| **rain_exsrc** | `REAL` |  |
 | **delta_temp** | `REAL` |  |
 | **delta_pres** | `REAL` |  |
 | **delta_rh** | `REAL` |  |
@@ -298,7 +298,7 @@
 
 ---
 
-### Database File: `/home/alex/lab/waid-draft/data`
+### Database File: `$WAID_SOURCE/data`
 
 #### Table: `station_records`
 
@@ -394,12 +394,12 @@
 | **actual_wind** | `REAL` | NO | - | NO |
 | **actual_solar** | `REAL` | NO | - | NO |
 | **actual_rain** | `REAL` | NO | - | NO |
-| **temp_era5** | `ANY` | NO | - | NO |
-| **pres_era5** | `ANY` | NO | - | NO |
-| **rh_era5** | `ANY` | NO | - | NO |
-| **wind_era5** | `ANY` | NO | - | NO |
-| **solar_era5** | `ANY` | NO | - | NO |
-| **rain_era5** | `ANY` | NO | - | NO |
+| **temp_exsrc** | `ANY` | NO | - | NO |
+| **pres_exsrc** | `ANY` | NO | - | NO |
+| **rh_exsrc** | `ANY` | NO | - | NO |
+| **wind_exsrc** | `ANY` | NO | - | NO |
+| **solar_exsrc** | `ANY` | NO | - | NO |
+| **rain_exsrc** | `ANY` | NO | - | NO |
 | **delta_temp** | `ANY` | NO | - | NO |
 | **delta_pres** | `ANY` | NO | - | NO |
 | **delta_rh** | `ANY` | NO | - | NO |
@@ -445,22 +445,22 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **timestamp** | `TEXT` | NO | - | NO |
 | **station_temp** | `ANY` | NO | - | NO |
-| **era5_temp** | `ANY` | NO | - | NO |
+| **exsrc_temp** | `ANY` | NO | - | NO |
 | **bias_temp** | `ANY` | NO | - | NO |
 | **station_pres** | `ANY` | NO | - | NO |
-| **era5_pres** | `ANY` | NO | - | NO |
+| **exsrc_pres** | `ANY` | NO | - | NO |
 | **bias_pres** | `ANY` | NO | - | NO |
 | **station_rh** | `ANY` | NO | - | NO |
-| **era5_rh** | `ANY` | NO | - | NO |
+| **exsrc_rh** | `ANY` | NO | - | NO |
 | **bias_rh** | `ANY` | NO | - | NO |
 | **station_wind** | `ANY` | NO | - | NO |
-| **era5_wind** | `ANY` | NO | - | NO |
+| **exsrc_wind** | `ANY` | NO | - | NO |
 | **bias_wind** | `ANY` | NO | - | NO |
 | **station_solar** | `ANY` | NO | - | NO |
-| **era5_solar** | `ANY` | NO | - | NO |
+| **exsrc_solar** | `ANY` | NO | - | NO |
 | **bias_solar** | `ANY` | NO | - | NO |
 | **station_rain** | `ANY` | NO | - | NO |
-| **era5_rain** | `ANY` | NO | - | NO |
+| **exsrc_rain** | `ANY` | NO | - | NO |
 | **bias_rain** | `ANY` | NO | - | NO |
 | **bias_overflow_flag** | `ANY` | NO | - | NO |
 
@@ -469,12 +469,12 @@
 | Column | Type | NotNull | Default | PK |
 | :--- | :--- | :--- | :--- | :--- |
 | **timestamp** | `TEXT` | NO | - | NO |
-| **temp_era5** | `REAL` | NO | - | NO |
-| **pres_era5** | `REAL` | NO | - | NO |
-| **rh_era5** | `REAL` | NO | - | NO |
-| **wind_era5** | `REAL` | NO | - | NO |
-| **solar_era5** | `REAL` | NO | - | NO |
-| **rain_era5** | `REAL` | NO | - | NO |
+| **temp_exsrc** | `REAL` | NO | - | NO |
+| **pres_exsrc** | `REAL` | NO | - | NO |
+| **rh_exsrc** | `REAL` | NO | - | NO |
+| **wind_exsrc** | `REAL` | NO | - | NO |
+| **solar_exsrc** | `REAL` | NO | - | NO |
+| **rain_exsrc** | `REAL` | NO | - | NO |
 | **temp_stn** | `REAL` | NO | - | NO |
 | **pres_stn** | `REAL` | NO | - | NO |
 | **rh_stn** | `REAL` | NO | - | NO |
@@ -524,10 +524,10 @@
 | **solar_radiation** | `REAL` | NO | - | NO |
 | **hourly_rain** | `REAL` | NO | - | NO |
 
-### Model: `stg_era5`
+### Model: `stg_exsrc`
 
 **Schema:** `main`  
-**Description:** Staged and type-cast weather model derived from raw ERA5 records.
+**Description:** Staged and type-cast weather model derived from raw EXSRC records.
 
 | Column | Data Type | Description |
 | :--- | :--- | :--- |
@@ -581,12 +581,12 @@
 | **drift_vs_bias_wind** | `REAL` | NO | - | NO |
 | **drift_vs_bias_rain** | `REAL` | NO | - | NO |
 | **drift_vs_bias_solar** | `REAL` | NO | - | NO |
-| **temp_era5** | `REAL` | NO | - | NO |
-| **rh_era5** | `REAL` | NO | - | NO |
-| **pres_era5** | `REAL` | NO | - | NO |
-| **wind_era5** | `REAL` | NO | - | NO |
-| **rain_era5** | `REAL` | NO | - | NO |
-| **solar_era5** | `REAL` | NO | - | NO |
+| **temp_exsrc** | `REAL` | NO | - | NO |
+| **rh_exsrc** | `REAL` | NO | - | NO |
+| **pres_exsrc** | `REAL` | NO | - | NO |
+| **wind_exsrc** | `REAL` | NO | - | NO |
+| **rain_exsrc** | `REAL` | NO | - | NO |
+| **solar_exsrc** | `REAL` | NO | - | NO |
 | **abs_error_temp** | `REAL` | NO | - | NO |
 | **abs_error_rh** | `REAL` | NO | - | NO |
 | **abs_error_pres** | `REAL` | NO | - | NO |
